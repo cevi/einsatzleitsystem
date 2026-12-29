@@ -96,3 +96,22 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margi
 .umfang { display: flex; gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--rand); border-radius: 6px; margin: 8px 0; cursor: pointer; } .umfang small { display: block; color: var(--leise); }
 .gefahr { background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 700; }
 .sicherheitscode { font: 700 26px ui-monospace, monospace; letter-spacing: 6px; user-select: none; padding: 6px 14px; border: 1px dashed var(--rand-stark); border-radius: 6px; }
+.anmeldung { display: block; border: 1px solid var(--rand); border-radius: 6px; padding: 10px; } .anmeldung label { font-weight: 600; }
+/* Notfallzentrum */
+main.nfz { grid-template-columns: 320px 1fr; } main.nfz.mit-akte { grid-template-columns: 300px minmax(380px, 1fr) minmax(380px, 1fr); }
+@media (max-width: 1150px) { main.nfz.mit-akte { grid-template-columns: 300px 1fr; } .nfz .akte { order: -1; grid-column: 1 / -1; } }
+@media (max-width: 800px) { main.nfz, main.nfz.mit-akte { grid-template-columns: minmax(0, 1fr); } }
+.akte { align-self: start; } .akte h2 small { font-weight: 400; color: var(--leise); } .akte .hinweis { margin-bottom: 8px; } .breit { flex: 1; min-width: 200px; }
+.aufnahme input, .suche { width: 100%; } .suche { margin-bottom: 8px; } .entlassen { display: block; width: 100%; text-align: left; color: inherit; border-left-color: var(--rand-stark); }
+.kennzahlen { display: flex; flex-wrap: wrap; gap: 6px 24px; } .kennzahlen b { font-size: 18px; }
+.raeume { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+.raum { border: 1px solid; border-left-width: 5px; border-radius: 8px; padding: 10px; min-height: 104px; } .raum .patient { margin: 10px 0 0; }
+.raumkopf { display: flex; align-items: center; gap: 10px; } .raumkopf .icon { font-size: 22px; } .raumkopf span:not(.icon) { flex: 1; min-width: 0; } .raumkopf small { display: block; color: var(--leise); }
+.raumkopf select { border: 2px solid var(--farbe); font-weight: 600; max-width: 160px; }
+.patient { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px solid var(--rand); border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; background: var(--grund); } .patient.wahl { outline: 2px solid var(--akzent); }
+.patientname { display: flex; gap: 10px; align-items: center; flex: 1 1 170px; min-width: 0; text-align: left; border: 0; background: none; padding: 0; overflow-wrap: anywhere; } .patientname small, .zeit { color: var(--leise); }
+.zeit { white-space: nowrap; font-variant-numeric: tabular-nums; } .patient select { max-width: 150px; }
+.sichtung, .stufe[aria-pressed=true] { background: #6b737c; color: #fff; font-weight: 700; } .sichtung { flex: none; min-width: 44px; text-align: center; font-size: 12px; border-radius: 10px; padding: 2px 8px; }
+.rot .sichtung, .stufe.rot[aria-pressed=true] { background: #c62828; } .gelb .sichtung, .stufe.gelb[aria-pressed=true] { background: #f2b705; color: #1c1e21; } .gruen .sichtung, .stufe.gruen[aria-pressed=true] { background: #1e7e3b; }
+.einschaetzung { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 6px 8px; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; } .karte .einschaetzung small { display: block; font-weight: 700; } .log .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.neue-version { border-radius: 0; position: sticky; top: 0; z-index: 5; }

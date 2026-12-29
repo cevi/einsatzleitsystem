@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import * as admin from '../../../lib/admin.js';
 import { createSession, devLogin, readSession, same } from '../../../lib/auth.js';
 import * as einsatz from '../../../lib/einsatz.js';
@@ -6,6 +7,9 @@ import { ROLLEN } from '../../../lib/konstanten.js';
 import * as medizin from '../../../lib/medizin.js';
 
 export const dynamic = 'force-dynamic';
+
+// Kennung des Builds: offene Fenster merken daran, dass sie veraltet sind
+const version = readFile('.next/BUILD_ID', 'utf8').catch(() => 'entwicklung');
 
 const session = (req) => readSession(req.cookies.get('els')?.value);
 
@@ -28,6 +32,7 @@ async function handle(req, ctx) {
       body = await req.json().catch(() => { throw new Fehler(400, 'Ungültiges JSON'); });
     }
 
+    if (bereich === 'version' && !post) return Response.json({ version: await version }, { headers: { 'cache-control': 'no-store' } });
     if (bereich === 'me') { const s = session(req); return Response.json(s ?? { devLogin: devLogin() }); }
     if (bereich === 'logo' && !post) {
       const { typ, daten } = await admin.logo(name);

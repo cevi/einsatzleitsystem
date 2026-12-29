@@ -11,6 +11,7 @@ export default function EZ({ nurLesen }) {
   const [wahl, setWahl] = useState(null);
   const [maske, setMaske] = useState(null); // { notruf } solange die Maske offen ist
   const ton = useAlarm(d?.notrufe, !nurLesen);
+  const [anmelden, setAnmelden] = useState(false);
   const kanal = useRef(null);
   const aktuell = useRef(wahl);
   useEffect(() => {
@@ -20,6 +21,7 @@ export default function EZ({ nurLesen }) {
     return () => c.close();
   }, []);
   useEffect(() => { aktuell.current = wahl; }, [wahl]);
+  useEffect(() => setAnmelden(false), [wahl]); // sonst ginge der Text an den falschen Einsatz
   useEffect(() => {
     if (nurLesen) return;
     // N ausserhalb von Eingabefeldern, Alt+N ueberall
@@ -69,11 +71,16 @@ export default function EZ({ nurLesen }) {
           <dl><dt>Art</dt><dd>{art(e) && <><Icon name={art(e).icon} farbe={art(e).farbe} /> {art(e).name}, </>}{PRIOS[e.prio]}</dd>{e.ort && <><dt>Ort</dt><dd>{e.ort}</dd></>}
             {e.angaben.map((a, i) => <div key={i}><dt>{a.bezeichnung}</dt><dd>{a.wert}</dd></div>)}</dl>
           {offen && !nurLesen && <div className="zeile">
-            <button onClick={() => tue('ez/patientAnmelden', { einsatzId: e.id })}>Patient beim Notfallzentrum anmelden</button>
+            <button aria-expanded={anmelden} onClick={() => setAnmelden(!anmelden)}>Patient beim Notfallzentrum anmelden …</button>
             <form onSubmit={(ev) => tue('ez/abschliessen', { ...felder(ev), einsatzId: e.id })}>
               <select name="abschlussartId" aria-label="Abschlussart">{d.abschlussarten.filter((a) => a.aktiv).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
               <button>Einsatz abschliessen</button></form>
           </div>}
+          {offen && !nurLesen && anmelden && <form className="anmeldung" onSubmit={async (ev) => { if (await tue('ez/patientAnmelden', { ...felder(ev), einsatzId: e.id })) setAnmelden(false); }}>
+            <label htmlFor="einschaetzung">Erste Einschätzung oder Verdachtsdiagnose der Sanität (freiwillig)</label>
+            <textarea id="einschaetzung" name="einschaetzung" rows="3" maxLength="5000" autoFocus />
+            <small>Geht nur ans Notfallzentrum und erscheint nicht im Journal. Nach dem Senden ist der Text hier nicht mehr sichtbar.</small>
+            <div className="zeile"><button className="haupt">Patient anmelden</button><button type="button" onClick={() => setAnmelden(false)}>Abbrechen</button></div></form>}
         </section>}
         <section><h2>{e ? `Journal ${einsatzId(e.id)}` : 'Journal aller Einsätze'}</h2>
           {!nurLesen && <JournalEingabe d={d} start={wahl} laufend={laufend} tue={tue} />}

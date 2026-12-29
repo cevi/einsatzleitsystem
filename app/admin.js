@@ -6,6 +6,7 @@ import { Icon } from './lucide.js';
 import { Sortierbar } from './sortierbar.js';
 
 const KATEGORIE = { bereit: 'Einsatzbereit (disponierbar)', im_einsatz: 'Im Einsatz', nicht_bereit: 'Nicht einsatzbereit' };
+const RAUMKATEGORIE = { frei: 'Frei (Patient zuordenbar)', belegt: 'Belegt (mit Patient)', gesperrt: 'Gesperrt' };
 const FELDTYP = { text: 'Textzeile', mehrzeilig: 'Mehrzeiliger Text', auswahl: 'Auswahlliste' };
 
 // Neue Konfigurationsseiten hier eintragen
@@ -19,6 +20,10 @@ const MENUE = [
     ['stichwoerter', 'Stichwörter', 'text-search', Stichwoerter],
     ['arten', 'Arten des Notfalls', 'siren', Arten],
     ['abschluss', 'Abschlussarten', 'circle-check-big', Abschlussarten]]],
+  ['Notfallzentrum', [
+    ['raeume', 'Räume', 'door-open', Raeume],
+    ['raumtypen', 'Raumtypen', 'shapes', Raumtypen],
+    ['raumstatus', 'Raumstatus', 'list-ordered', Raumstatus]]],
   ['System', [
     ['rollen', 'Rollen und Cevi.DB', 'key-round', Rollen],
     ['darstellung', 'Logos', 'image', Darstellung],
@@ -70,7 +75,7 @@ function Zeile({ tue, ziel, eintrag, name = eintrag?.name, zusatz, gesperrt, chi
   </form>;
 }
 // Als Schluessel einer Zeile: Aenderungen von anderen erscheinen, ohne laufende Eingaben in anderen Zeilen zu stoeren
-const stand = ({ position, im_einsatz, ...werte }) => JSON.stringify(werte);
+const stand = ({ position, im_einsatz, belegt, ...werte }) => JSON.stringify(werte);
 
 const Auswahl = ({ name, wert, label, optionen, ...rest }) =>
   <select name={name} defaultValue={wert} aria-label={label} {...rest}>{optionen.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>;
@@ -205,6 +210,47 @@ function Abschlussarten({ d, tue }) {
   </>;
 }
 
+function Raeume({ d, tue }) {
+  const typen = d.raumtypen.map((t) => [t.id, t.name]);
+  return <>
+    <p>Jeder Raum hat Platz für einen Patienten. Für ein Zimmer mit zwei Betten also zwei Räume anlegen, zum Beispiel «Beh 1a» und «Beh 1b».</p>
+    <Sortierbar eintraege={d.raeume} name={(r) => r.name} onOrdnen={(ids) => tue('raumOrdnen', { ids })}>
+      {(r) => <Zeile key={stand(r)} tue={tue} ziel="raum" eintrag={r} gesperrt={r.belegt && 'Gerade belegt'}>
+        <Icon name={d.raumtypen.find((t) => t.id === r.typ_id)?.icon} /><input name="name" defaultValue={r.name} aria-label="Name" required />
+        <Auswahl name="typId" wert={r.typ_id} label="Raumtyp" optionen={typen} /></Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="raum"><Icon name="plus" /><input name="name" placeholder="Neuer Raum" aria-label="Name" required />
+      <Auswahl name="typId" label="Raumtyp" optionen={typen} /></Zeile>
+  </>;
+}
+
+function Raumtypen({ d, tue }) {
+  return <>
+    {d.raumtypen.map((t) => <Zeile key={stand(t)} tue={tue} ziel="raumtyp" eintrag={t}>
+      <input name="name" defaultValue={t.name} aria-label="Name" required /><IconWahl start={t.icon} /></Zeile>)}
+    <Zeile tue={tue} ziel="raumtyp"><input name="name" placeholder="Neuer Raumtyp" aria-label="Name" required /><IconWahl start="bed" /></Zeile>
+  </>;
+}
+
+function Raumstatus({ d, tue }) {
+  const von = (...kategorien) => d.raumstatus.filter((s) => kategorien.includes(s.kategorie)).map((s) => [s.id, s.name]);
+  const zeilen = (s) => <><input name="name" defaultValue={s.name} placeholder="Neuer Raumstatus" aria-label="Name" required />
+    <input name="farbe" type="color" defaultValue={s.farbe} aria-label="Farbe" />
+    <Auswahl name="kategorie" wert={s.kategorie} label="Kategorie" optionen={Object.entries(RAUMKATEGORIE)} /></>;
+  return <>
+    <Sortierbar eintraege={d.raumstatus} name={(s) => s.name} onOrdnen={(ids) => tue('raumstatusOrdnen', { ids })}>
+      {(s) => <Zeile key={stand(s)} tue={tue} ziel="raumstatus" eintrag={s}>{zeilen(s)}</Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="raumstatus">{zeilen({ farbe: '#7a808a', kategorie: 'gesperrt' })}</Zeile>
+    <h2>Automatische Status</h2>
+    <form key={stand(d.raumeinstellung)} className="stamm neu" onSubmit={(ev) => tue('raumeinstellungSpeichern', felder(ev))}>
+      <label>Beim Zuordnen <Auswahl name="statusBelegung" wert={d.raumeinstellung.status_belegung} optionen={von('belegt')} /></label>
+      <label>Nach Entlassung oder Verlegung <Auswahl name="statusVerlassen" wert={d.raumeinstellung.status_verlassen} optionen={von('frei', 'gesperrt')} /></label>
+      <button className="haupt">Speichern</button>
+    </form>
+  </>;
+}
+
 function Rollen({ d, tue }) {
   return <>
     <div className="hinweis"><b>Noch ohne Wirkung:</b> Die Zuordnung greift erst, wenn der Login über die Cevi.DB eingebaut ist. Bis dahin wählt man die Rolle beim Anmelden frei.</div>
@@ -248,7 +294,7 @@ function Darstellung({ d, tue }) {
 
 const UMFANG = {
   einsatzdaten: ['Einsatz- und Patientendaten', 'Einsätze, Notrufe, Journal, Patienten und Behandlungsprotokolle. Einheiten, Einstellungen und die Personenliste zu den Armbändern bleiben.'],
-  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten und Abschlussarten gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
+  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten und Abschlussarten gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
 };
 const BESTAND = { einsaetze: 'Einsätze', notrufe: 'Notrufe', journal: 'Journaleinträge', patienten: 'Patienten' };
 
@@ -266,7 +312,7 @@ function Loeschen({ tue }) {
       <input type="radio" name="umfang" checked={umfang === k} onChange={() => setUmfang(k)} /><span><b>{name}</b><small>{text}</small></span></label>)}
     <button>Weiter …</button>
   </form>;
-  const zahlen = code.umfang === 'alles' ? { ...BESTAND, personen: 'Personen zu Armbändern', einheiten: 'Einheiten' } : BESTAND;
+  const zahlen = code.umfang === 'alles' ? { ...BESTAND, personen: 'Personen zu Armbändern', einheiten: 'Einheiten', raeume: 'Räume' } : BESTAND;
   return <form className="loeschen" onSubmit={bestaetigen}>
     <h3>{UMFANG[code.umfang][0]} endgültig löschen</h3>
     {code.bestand.laufend > 0 && <div className="fehler" role="alert"><b>Achtung, noch laufende Einsätze: {code.bestand.laufend}.</b> Auch sie werden gelöscht.</div>}

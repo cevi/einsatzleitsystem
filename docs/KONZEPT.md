@@ -5,10 +5,12 @@
 |---|---|---|---|---|
 | Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nur sehen | nein | nein |
 | Einsatzjournal lesen und schreiben | ja | nur lesen | nein | nein, Änderungen an Stammdaten werden eingetragen |
-| Patient anmelden (nur Einsatznummer und Stichwort) | ja | nein | sieht Anmeldung | nein |
+| Patient anmelden (Einsatznummer, Stichwort, Ersteinschätzung) | ja, Einschätzung danach nicht mehr lesbar | nein | sieht Anmeldung | nein |
 | Patienten und Behandlungsprotokolle | nein | nein | ja | nein |
 | Personendaten zum Armband | nein | nein | ja | nein |
 | Einheiten, Status, Einsatzmaske, Listen, Logos und Rollenzuordnung verwalten | nein | nein | nein | ja |
+| Räume belegen, Raumstatus ändern | nein | nein | ja | nein |
+| Räume, Raumtypen und Raumstatus einrichten | nein | nein | nein | ja |
 | Daten löschen | nein | nein | nein | ja, ohne sie lesen zu können |
 
 Durchgesetzt in der API und zusätzlich durch getrennte Datenbankbenutzer und Schemas. Journal und Protokoll sind nur anfügbar; einzige Ausnahme ist «Daten löschen».
@@ -34,6 +36,14 @@ Die übrigen Angaben speichert der Einsatz samt Bezeichnung, spätere Änderunge
 Notfallarten (mit Icon und Farbe) und Abschlussarten sind im Admin-Bereich einstellbar. Verwendete Einträge lassen sich nur ausblenden, je einer muss sichtbar bleiben.
 Stichwörter sind Vorschläge für die Einsatzmaske. Ein bekanntes Stichwort setzt Art und Priorität, solange sie niemand selbst gewählt hat.
 
+## Notfallzentrum
+Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), Behandlungsplätze und die Akte daneben.
+- **Ersteinschätzung:** Gesundheitsangabe. Sie steht im Behandlungsprotokoll; im Einsatzjournal steht nur, dass es eine gibt.
+- **Räume:** Ein Raum hat Platz für einen Patienten. Name, Typ, Icon, Status und Farbe sind im Admin-Bereich einstellbar, das Verhalten hängt an der Kategorie (frei, belegt, gesperrt).
+- **Automatische Status:** Beim Zuordnen «Belegt», nach Entlassung oder Verlegung «Desinfizierung». Beides ist im Admin-Bereich einstellbar.
+- **Akten:** Pro Armband gibt es eine Akte mit beliebig vielen Besuchen (`medizin.aufnahme`). Beim Wiederöffnen beginnt die Sichtung neu. Lesen geht auch bei geschlossenen Akten, jedes Öffnen wird festgehalten.
+- **Grenze:** Ohne Armband findet man frühere Akten nur über die Suche unter «Entlassen».
+
 ## Alarmton
 Neue Notrufe klingeln in der EZ sofort und danach alle 9 Sekunden, bis sie zugeordnet oder an diesem Arbeitsplatz stumm geschaltet sind. Der Klang stammt aus conveniat-webpage.
 Browser geben Ton erst nach einem Klick frei. Solange er blockiert ist, steht oben ein Hinweis. Das Fenster der EZ muss offen bleiben.
@@ -52,8 +62,9 @@ Der Login ist noch zu bauen: OAuth gegen `/oauth/authorize` und `/oauth/token`, 
 ## Abläufe
 1. Notruf kommt aus conveniat, die EZ eröffnet einen Einsatz oder ordnet ihn einem bestehenden zu.
 2. Die EZ disponiert freie Einheiten und erfasst deren Funkmeldungen als Status oder Freitext.
-3. Bei Bedarf meldet sie einen oder mehrere Patienten beim Notfallzentrum an.
-4. Das Notfallzentrum nimmt Angemeldete oder Personen zu Fuss auf, per Armband oder Name.
+3. Bei Bedarf meldet sie einen oder mehrere Patienten beim Notfallzentrum an, auf Wunsch mit einer Ersteinschätzung der Sanität als Freitext.
+4. Das Notfallzentrum nimmt Angemeldete oder Personen zu Fuss auf, per Armband oder Name. Sie warten im Wartezimmer, bis sie einen Raum erhalten.
+5. Mit der Entlassung schliesst die Akte und der Raum wird abgegeben. Kommt die Person wieder, wird dieselbe Akte mit neuem Grund wieder geöffnet.
 
 ## Schnittstellen zu conveniat-webpage (dort noch zu bauen)
 1. **Notrufe senden:** POST /api/v1/notrufe mit Token, nach dem Speichern des Alarms und nach Nachlieferung des Standorts, mit Wiederholung bei Ausfall.

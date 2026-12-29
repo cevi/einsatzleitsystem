@@ -13,11 +13,14 @@ Die Daten bleiben nach `docker compose down` erhalten, `docker compose down -v` 
 Änderungen an der Datenbank kommen als neue Datei nach `db/migrationen`. Der Dienst `migration` wendet sie beim Start genau einmal an; `db/schema.sql` bleibt unverändert.
 
 ## Administration
-Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
+Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, die Räume des Notfallzentrums, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
 Unter «Daten löschen» lassen sich nach einer Übung alle Einsatz- und Patientendaten oder sämtliche Daten entfernen.
 Neue Seiten kommen in `MENUE` in `app/admin.js`.
 
 Die Icons stammen von [Lucide](https://lucide.dev/icons/) und werden beim Bauen nach `public/lucide` kopiert, ein neues Icon braucht also kein Internet.
+
+## Notfallzentrum
+Zuerst als Administration unter «Notfallzentrum» die Räume anlegen. Danach lassen sich Patienten aus dem Wartezimmer einem Raum zuordnen.
 
 ## Leitung
 Die Rolle «Leitung (nur lesen)» sieht Lage, Journal und Karte wie die Einsatzzentrale, kann aber nichts ändern.

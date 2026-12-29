@@ -12,12 +12,29 @@ export function Kopf({ titel, children }) {
     addEventListener('logo', logo); addEventListener('storage', ansicht);
     return () => { removeEventListener('logo', logo); removeEventListener('storage', ansicht); };
   }, []);
+  // Nach einem Update liefe ein offenes Fenster sonst unbemerkt mit der alten Oberflaeche weiter.
+  // Kein automatisches Neuladen: angefangene Eingaben gingen verloren.
+  const [veraltet, setVeraltet] = useState(false);
+  useEffect(() => {
+    let start;
+    const pruefe = async () => {
+      try {
+        const { version } = await (await fetch('/api/version')).json();
+        start ??= version;
+        if (version && version !== start) setVeraltet(true);
+      } catch { /* Server nicht erreichbar, das meldet die Seite selbst */ }
+    };
+    pruefe();
+    const t = setInterval(pruefe, 15_000);
+    return () => clearInterval(t);
+  }, []);
   const wechsle = (ansicht) => { localStorage.setItem('ansicht', ansicht); document.documentElement.dataset.ansicht = ansicht; };
-  return <header>
+  return <><header>
     <img className="nur-hell" src={`/api/logo/hell?v=${version}`} alt="Logo" /><img className="nur-dunkel" src={`/api/logo/dunkel?v=${version}`} alt="Logo" />
     <h1>{titel}</h1>
     <div className="kopf-rechts">{children}
       <button className="nur-hell" title="Dunkle Ansicht einschalten" aria-label="Dunkle Ansicht einschalten" onClick={() => wechsle('dunkel')}><Icon name="moon" /></button>
       <button className="nur-dunkel" title="Helle Ansicht einschalten" aria-label="Helle Ansicht einschalten" onClick={() => wechsle('hell')}><Icon name="sun" /></button></div>
-  </header>;
+  </header>
+    {veraltet && <div className="hinweis neue-version" role="alert"><b>Das System wurde aktualisiert.</b> Dieses Fenster zeigt noch die alte Version. <button className="haupt" onClick={() => location.reload()}>Neu laden</button></div>}</>;
 }
