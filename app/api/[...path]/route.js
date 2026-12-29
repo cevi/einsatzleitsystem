@@ -1,6 +1,8 @@
+import * as admin from '../../../lib/admin.js';
 import { createSession, devLogin, readSession, same } from '../../../lib/auth.js';
 import * as einsatz from '../../../lib/einsatz.js';
 import { Fehler, pflicht } from '../../../lib/fehler.js';
+import { ROLLEN } from '../../../lib/konstanten.js';
 import * as medizin from '../../../lib/medizin.js';
 
 export const dynamic = 'force-dynamic';
@@ -27,9 +29,15 @@ async function handle(req, ctx) {
     }
 
     if (bereich === 'me') { const s = session(req); return Response.json(s ?? { devLogin: devLogin() }); }
+    if (bereich === 'logo' && !post) {
+      const { typ, daten } = await admin.logo();
+      // Ein SVG kann Skripte enthalten: direkt aufgerufen darf es nichts ausfuehren
+      return new Response(daten, { headers: { 'content-type': typ, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" } });
+    }
     if (bereich === 'login' && post) {
       if (!devLogin()) throw new Fehler(404, 'Nicht verfügbar');
-      if (!['ez', 'nfz'].includes(body.rolle)) throw new Fehler(400, 'Unbekannte Rolle');
+      if (!Object.hasOwn(ROLLEN, body.rolle)) throw new Fehler(400, 'Unbekannte Rolle');
       const token = createSession(pflicht(body.name), body.rolle);
       return Response.json({}, { headers: { 'set-cookie': `els=${token}; Path=/; HttpOnly; SameSite=Strict` } });
     }
@@ -51,6 +59,11 @@ async function handle(req, ctx) {
       if (!post && name === 'uebersicht') return Response.json(await medizin.uebersicht());
       if (!post && name === 'akte') return Response.json(await medizin.akte(s.name, id));
       if (post && Object.hasOwn(medizin.aktionen, name)) return Response.json((await medizin.aktionen[name](s.name, body)) ?? {});
+    }
+    if (bereich === 'admin') {
+      const s = verlange(req, 'admin');
+      if (!post && name === 'stammdaten') return Response.json(await admin.stammdaten());
+      if (post && Object.hasOwn(admin.aktionen, name)) return Response.json((await admin.aktionen[name](s.name, body)) ?? {});
     }
     throw new Fehler(404, 'Nicht gefunden');
   } catch (error) {

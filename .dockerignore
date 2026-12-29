@@ -1,3 +1,4 @@
 node_modules
 .next
 public/maplibre-gl-worker.js
+public/lucide/

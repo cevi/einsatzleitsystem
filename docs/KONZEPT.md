@@ -1,18 +1,38 @@
 # Konzept Einsatzleitsystem conveniat27
 
 ## Rollen
-| Recht | EZ | Notfallzentrum |
-|---|---|---|
-| Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nein |
-| Einsatzjournal lesen und schreiben | ja | nein |
-| Patient anmelden (nur Einsatznummer und Stichwort) | ja | sieht Anmeldung |
-| Patienten und Behandlungsprotokolle | nein | ja |
-| Personendaten zum Armband | nein | ja |
+| Recht | EZ | Notfallzentrum | Administration |
+|---|---|---|---|
+| Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nein | nein |
+| Einsatzjournal lesen und schreiben | ja | nein | nein, Änderungen an Stammdaten werden eingetragen |
+| Patient anmelden (nur Einsatznummer und Stichwort) | ja | sieht Anmeldung | nein |
+| Patienten und Behandlungsprotokolle | nein | ja | nein |
+| Personendaten zum Armband | nein | ja | nein |
+| Einheiten, Status, Einsatzmaske, Logo und Rollenzuordnung verwalten | nein | nein | ja |
 
 Durchgesetzt in der API und zusätzlich durch getrennte Datenbankbenutzer und Schemas. Journal und Protokoll sind nur anfügbar.
 Wer den Server oder die Datenbank administriert, kann trotzdem alles lesen.
 
-Noch zu entscheiden: Rollen Lagerleitung (nur lesen?), Administration (Einheiten und Benutzer), Einheiten im Feld.
+Noch zu entscheiden: Rollen Lagerleitung (nur lesen?), Einheiten im Feld, Verwaltung der Benutzer.
+
+## Status der Einheiten
+Nummer, Name und Farbe sind frei wählbar. Das Verhalten hängt nur an der Kategorie:
+- **Einsatzbereit:** disponierbar, löst die Einheit vom Einsatz
+- **Im Einsatz:** nur mit zugeteiltem Einsatz wählbar
+- **Nicht einsatzbereit:** nicht disponierbar, löst die Einheit vom Einsatz
+
+Welcher Status beim Disponieren und nach dem Abschluss gesetzt wird, ist im Admin-Bereich einstellbar (Start: 3 und 1).
+Gelöschte Einheiten bleiben in der Datenbank markiert, damit frühere Einsätze nachvollziehbar sind.
+
+## Einsatzmaske
+Bezeichnung, Reihenfolge, Pflicht und Sichtbarkeit der Felder sind im Admin-Bereich einstellbar, eigene Felder kommen dort dazu.
+Stichwort, Art, Priorität und Ort sind Standardfelder: ausblendbar (ausser dem Stichwort), aber nicht löschbar. Ausgeblendet gilt «Allg. Hilfe» und Prio 2.
+Die übrigen Angaben speichert der Einsatz samt Bezeichnung, spätere Änderungen am Formular berühren ihn nicht.
+
+## Rollen aus der Cevi.DB
+Wie in conveniat-webpage (`CEVIDB_GROUP_*`) hängt ein Recht an einer Gruppen-ID. Zusätzlich lässt sich eine Zuordnung auf eine Rolle in der Gruppe einschränken.
+Der Login ist noch zu bauen: OAuth gegen `/oauth/authorize` und `/oauth/token`, danach liefert `/oauth/profile` unter `roles` je `group_id`, `group_name`, `role_name` und `role_class` (Header `X-Scopes: with_roles`).
+`group_id` und `role_name` werden dann mit `einsatz.rollenzuordnung` verglichen. Wer mehrere Rollen hat, muss beim Anmelden wählen können.
 
 ## Abläufe
 1. Notruf kommt aus conveniat, die EZ eröffnet einen Einsatz oder ordnet ihn einem bestehenden zu.
@@ -52,7 +72,7 @@ Login und Karten müssen dann ebenfalls lokal funktionieren. Papierformulare ble
 - Protokoll über Aktenzugriffe auswertbar machen
 
 ## Noch nicht enthalten
-Offline-Karte, PDF-Export, Verwaltung der Einheiten, Benachrichtigung mit Ton, Zusammenarbeit mit externen Rettungsdiensten, strukturierte Vitalwerte.
+Offline-Karte, PDF-Export, Benachrichtigung mit Ton, Zusammenarbeit mit externen Rettungsdiensten, strukturierte Vitalwerte.
 
 ## Bezug zu THOT
 Begriffe und Abläufe sind an THOT angelehnt, der Code ist neu geschrieben. THOT steht unter GPLv3; übernommener Code würde diese Lizenz mitbringen.

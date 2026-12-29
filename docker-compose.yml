@@ -4,16 +4,27 @@ services:
     image: postgres:17-alpine
     environment: { POSTGRES_DB: els, POSTGRES_PASSWORD: admin_dev }
     volumes:
+      - dbdaten:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/1.sql:ro
       - ./db/testdaten.sql:/docker-entrypoint-initdb.d/2.sql:ro
     healthcheck: { test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres", "-d", "els"], interval: 2s, retries: 30 }
+  migration:
+    image: postgres:17-alpine
+    command: sh /db/migrieren.sh
+    environment: { PGHOST: db, PGUSER: postgres, PGPASSWORD: admin_dev, PGDATABASE: els }
+    volumes: ["./db:/db:ro"]
+    depends_on: { db: { condition: service_healthy } }
   web:
     build: .
     ports: ["127.0.0.1:3000:3000"]
     environment:
       DATABASE_URL_EZ: postgres://els_ez:ez_dev@db:5432/els
       DATABASE_URL_NFZ: postgres://els_nfz:nfz_dev@db:5432/els
+      DATABASE_URL_ADMIN: postgres://els_admin:stamm_dev@db:5432/els
       SESSION_SECRET: nur-lokal
       NOTRUF_API_TOKEN: dev-token
       ALLOW_DEV_LOGIN: "1"
-    depends_on: { db: { condition: service_healthy } }
+    depends_on: { db: { condition: service_healthy }, migration: { condition: service_completed_successfully } }
+# Behaelt Stammdaten und Einsaetze auch nach "docker compose down"; "down -v" loescht sie.
+volumes:
+  dbdaten:
