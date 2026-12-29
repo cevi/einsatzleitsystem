@@ -213,7 +213,7 @@ function Abschlussarten({ d, tue }) {
 function Raeume({ d, tue }) {
   const typen = d.raumtypen.map((t) => [t.id, t.name]);
   return <>
-    <p>Jeder Raum hat Platz für einen Patienten. Für ein Zimmer mit zwei Betten also zwei Räume anlegen, zum Beispiel «Beh 1a» und «Beh 1b».</p>
+    <p>Wie viele Patienten ein Raum aufnimmt, legt sein Raumtyp fest.</p>
     <Sortierbar eintraege={d.raeume} name={(r) => r.name} onOrdnen={(ids) => tue('raumOrdnen', { ids })}>
       {(r) => <Zeile key={stand(r)} tue={tue} ziel="raum" eintrag={r} gesperrt={r.belegt && 'Gerade belegt'}>
         <Icon name={d.raumtypen.find((t) => t.id === r.typ_id)?.icon} /><input name="name" defaultValue={r.name} aria-label="Name" required />
@@ -225,10 +225,12 @@ function Raeume({ d, tue }) {
 }
 
 function Raumtypen({ d, tue }) {
+  const plaetze = (n) => <label>Plätze <input name="plaetze" type="number" min="1" max="99" defaultValue={n} required /></label>;
   return <>
+    <p>Ein Raum mit mehreren Plätzen bleibt «Frei», bis der letzte Platz vergeben ist, und wird nach einer Entlassung nicht automatisch gesperrt.</p>
     {d.raumtypen.map((t) => <Zeile key={stand(t)} tue={tue} ziel="raumtyp" eintrag={t}>
-      <input name="name" defaultValue={t.name} aria-label="Name" required /><IconWahl start={t.icon} /></Zeile>)}
-    <Zeile tue={tue} ziel="raumtyp"><input name="name" placeholder="Neuer Raumtyp" aria-label="Name" required /><IconWahl start="bed" /></Zeile>
+      <input name="name" defaultValue={t.name} aria-label="Name" required /><IconWahl start={t.icon} />{plaetze(t.plaetze)}</Zeile>)}
+    <Zeile tue={tue} ziel="raumtyp"><input name="name" placeholder="Neuer Raumtyp" aria-label="Name" required /><IconWahl start="bed" />{plaetze(1)}</Zeile>
   </>;
 }
 

@@ -253,6 +253,25 @@ await nfzTue('verlegen', { patientId: p, raumId: beh1.id });
 await nfzTue('sichtung', { patientId: p, sichtung: 'rot' });
 ok([await nfzTue('entlassen', { patientId: p, text: 'Entlassen nach Hause' }), await raum(beh1.id), (await kranker(p)).raum_id], [200, 'Frei', null], 'Entlassung gibt den Raum ab');
 
+// Raumtyp mit mehreren Plätzen
+const kurz = (await stamm()).raumtypen.find((t) => t.name === 'Kurzbehandlung');
+ok([kurz.plaetze, await verwalte('raumtypSpeichern', { ...kurz, plaetze: 0 }), await verwalte('raumtypSpeichern', { ...kurz, plaetze: 2 })], [4, 400, 200], 'Plätze pro Raumtyp einstellbar');
+await verwalte('raumSpeichern', { name: 'Kurz 1', typId: kurz.id });
+const k1 = (await saal()).raeume.find((r) => r.name === 'Kurz 1').id;
+const kleine = [];
+for (const name of ['K1', 'K2', 'K3']) kleine.push((await call('nfz/patientNeu', { cookie: nfz, body: { name, anliegen: 'Pflaster' } })).data.id);
+ok([await nfzTue('verlegen', { patientId: kleine[0], raumId: k1 }), await raum(k1)], [200, 'Frei'], 'Mit freiem Platz bleibt der Raum frei');
+ok([(await nfzTue('raumstatus', { raumId: k1, statusId: rs.Desinfizierung }))[0], await verwalte('raumLoeschen', { id: k1 })], [409, 409], 'Raum mit Patient ist weder sperrbar noch löschbar');
+const andrang = await Promise.all(kleine.slice(1).map((id) => nfzTue('verlegen', { patientId: id, raumId: k1 })));
+ok([andrang.filter((x) => x === 200).length, await raum(k1)], [1, 'Belegt'], 'Letzter Platz geht nur an eine Person, dann ist der Raum belegt');
+ok((await nfzTue('raumstatus', { raumId: k1, statusId: rs.Frei }))[0], 409, 'Voller Raum lässt sich nicht von Hand freigeben');
+await nfzTue('entlassen', { patientId: kleine[0], text: 'Pflaster' });
+ok(await raum(k1), 'Frei', 'Nach einer Entlassung ist wieder ein Platz frei');
+ok([await nfzTue('raumstatus', { raumId: k1, statusId: rs.Belegt }), (await nfzTue('verlegen', { patientId: q2, raumId: k1 }))[0]], [200, 409], 'Von Hand auf Belegt gesetzt nimmt der Raum niemanden mehr auf');
+for (const id of kleine.slice(1)) await nfzTue('entlassen', { patientId: id, text: 'Pflaster' });
+ok([await raum(k1), await verwalte('raumLoeschen', { id: k1 })], ['Frei', 200], 'Leerer Raum mit mehreren Plätzen ist frei und löschbar');
+await verwalte('raumtypSpeichern', kurz);
+
 // Akte wieder öffnen
 ok((await nfzTue('eintrag', { patientId: p, art: 'befund', text: 'x' }))[0], 409, 'Geschlossene Akte nimmt keine Einträge an');
 const nochmals = (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).data;
@@ -280,7 +299,7 @@ const loesche = (c, rest, cookie = admin) => call('admin/datenLoeschen', { cooki
 ok([(await call('admin/loeschcode', { cookie: ez, body: { umfang: 'alles' } })).status, (await loesche({ id: 'x', code: 'x' }, {}, ez)).status], [403, 403], 'EZ kann keine Daten löschen');
 const vorher = (await lageEz()).einsaetze.length;
 let c = await code('einsatzdaten');
-ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 2, 2], 'Umfang wird vor dem Löschen angezeigt');
+ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 5, 2], 'Umfang wird vor dem Löschen angezeigt');
 ok([(await loesche(c, { code: 'FALSCH' })).status, (await loesche(c)).status], [400, 409], 'Falscher Code löscht nichts und verbraucht den Code');
 ok((await loesche(await code('einsatzdaten'), { verstanden: undefined })).status, 400, 'Ohne Bestätigung wird nichts gelöscht');
 const andere = (await call('login', { body: { name: 'Andere Admin', rolle: 'admin' } })).cookie;

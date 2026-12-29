@@ -40,14 +40,17 @@ export default function NFZ() {
   const reihe = Object.keys(SICHTUNG);
   const da = d.patienten.filter((x) => !x.geschlossen);
   const wartend = da.filter((x) => !x.raum_id).sort((a, b) => reihe.indexOf(a.sichtung) - reihe.indexOf(b.sichtung) || new Date(a.seit) - new Date(b.seit));
-  const frei = d.raeume.filter((r) => r.kategorie === 'frei');
+  const drin = (r) => da.filter((x) => x.raum_id === r.id);
+  const freiePlaetze = (r) => (r.kategorie === 'frei' ? Math.max(0, r.plaetze - drin(r).length) : 0);
+  const frei = d.raeume.filter((r) => freiePlaetze(r) > 0);
+  const summe = (zahlen) => zahlen.reduce((a, b) => a + b, 0);
   const s = suche.trim().toLowerCase();
   const entlassen = d.patienten.filter((x) => x.geschlossen && `${patientId(x.id)} ${x.name} ${x.hof ?? ''} ${x.anliegen}`.toLowerCase().includes(s));
 
-  const ortswahl = (x) => <select aria-label={`${x.name} verlegen`} value="" onChange={(ev) => schreibe('verlegen', { raumId: ev.target.value === 'warten' ? null : ev.target.value }, x.id)}>
-    <option value="" disabled>{x.raum_id ? 'Verlegen …' : frei.length ? 'Raum zuordnen …' : 'Kein Raum frei'}</option>
+  const ortswahl = (x) => { const ziele = frei.filter((r) => r.id !== x.raum_id); return <select aria-label={`${x.name} verlegen`} value="" onChange={(ev) => schreibe('verlegen', { raumId: ev.target.value === 'warten' ? null : ev.target.value }, x.id)}>
+    <option value="" disabled>{x.raum_id ? 'Verlegen …' : ziele.length ? 'Raum zuordnen …' : 'Kein Raum frei'}</option>
     {x.raum_id && <option value="warten">Wartezimmer</option>}
-    {frei.map((r) => <option key={r.id} value={r.id}>{r.name} ({r.typ})</option>)}</select>;
+    {ziele.map((r) => <option key={r.id} value={r.id}>{r.name} ({r.typ}{r.plaetze > 1 && `, ${freiePlaetze(r)} von ${r.plaetze} Plätzen frei`})</option>)}</select>; };
   const patient = (x) => <div key={x.id} className={`patient ${x.sichtung} ${x.id === p?.id ? 'wahl' : ''}`}>
     <button className="patientname" onClick={() => oeffnen(x.id)}><span className="sichtung" title={`Sichtung: ${SICHTUNG[x.sichtung]}`}>{x.sichtung === 'offen' ? '?' : SICHTUNG[x.sichtung]}</span>
       <span><b>{x.name}</b> <small>{patientId(x.id)}</small><br />{x.anliegen || 'Ohne Angabe'}</span></button>
@@ -86,18 +89,19 @@ export default function NFZ() {
         <section className="kennzahlen">
           <span><Icon name="armchair" /> <b>{wartend.length}</b> wartend</span>
           <span><Icon name="stethoscope" /> <b>{da.length - wartend.length}</b> in Behandlung</span>
-          <span><Icon name="door-open" /> <b>{frei.length}</b> von {d.raeume.length} Räumen frei</span></section>
+          <span><Icon name="door-open" /> <b>{summe(d.raeume.map(freiePlaetze))}</b> von {summe(d.raeume.map((r) => r.plaetze))} Plätzen frei</span></section>
         <section><h2>Wartezimmer ({wartend.length})</h2>
           {wartend.length ? wartend.map(patient) : <p>Niemand wartet.</p>}</section>
         <section><h2>Behandlungsplätze</h2>
           {!d.raeume.length && <p>Noch keine Räume. Die Administration legt sie unter «Räume» an.</p>}
           <div className="raeume">{d.raeume.map((r) => {
-            const drin = da.find((x) => x.raum_id === r.id);
+            const leute = drin(r);
+            const geht = { frei: leute.length < r.plaetze, belegt: leute.length > 0, gesperrt: !leute.length };
             return <div key={r.id} className="raum" style={{ borderColor: r.farbe }}>
-              <div className="raumkopf"><Icon name={r.icon} /><span><b>{r.name}</b><small>{r.typ}</small></span>
+              <div className="raumkopf"><Icon name={r.icon} /><span><b>{r.name}</b><small>{r.typ}{r.plaetze > 1 && ` · ${leute.length} von ${r.plaetze} Plätzen belegt`}</small></span>
                 <select aria-label={`Status ${r.name}`} style={{ '--farbe': r.farbe }} value={r.status_id} onChange={(ev) => tue('nfz/raumstatus', { raumId: r.id, statusId: ev.target.value })}>
-                  {d.raumstatus.map((x) => <option key={x.id} value={x.id} disabled={(x.kategorie === 'belegt') !== Boolean(drin)}>{x.name}</option>)}</select></div>
-              {drin && patient(drin)}
+                  {d.raumstatus.map((x) => <option key={x.id} value={x.id} disabled={!geht[x.kategorie]}>{x.name}</option>)}</select></div>
+              {leute.map(patient)}
             </div>;
           })}</div></section>
       </div>
