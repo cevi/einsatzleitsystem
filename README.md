@@ -13,10 +13,17 @@ Die Daten bleiben nach `docker compose down` erhalten, `docker compose down -v` 
 Änderungen an der Datenbank kommen als neue Datei nach `db/migrationen`. Der Dienst `migration` wendet sie beim Start genau einmal an; `db/schema.sql` bleibt unverändert.
 
 ## Administration
-Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, das Logo und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
+Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
+Unter «Daten löschen» lassen sich nach einer Übung alle Einsatz- und Patientendaten oder sämtliche Daten entfernen.
 Neue Seiten kommen in `MENUE` in `app/admin.js`.
 
 Die Icons stammen von [Lucide](https://lucide.dev/icons/) und werden beim Bauen nach `public/lucide` kopiert, ein neues Icon braucht also kein Internet.
+
+## Leitung
+Die Rolle «Leitung (nur lesen)» sieht Lage, Journal und Karte wie die Einsatzzentrale, kann aber nichts ändern.
+
+## Helle und dunkle Ansicht
+Der Knopf mit Mond oder Sonne oben rechts wechselt die Ansicht. Die Wahl gilt pro Browser; ohne Wahl gilt die Einstellung des Geräts. Für jede Ansicht gibt es im Admin-Bereich ein eigenes Logo.
 
 ## Tastatur in der Einsatzzentrale
 `N` (oder `Alt+N` aus einem Eingabefeld) öffnet einen neuen Einsatz, `Ctrl+Enter` erstellt ihn, `Esc` bricht ab.

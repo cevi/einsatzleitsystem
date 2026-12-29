@@ -19,6 +19,7 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     environment:
       DATABASE_URL_EZ: postgres://els_ez:ez_dev@db:5432/els
+      DATABASE_URL_LEITUNG: postgres://els_leitung:leitung_dev@db:5432/els
       DATABASE_URL_NFZ: postgres://els_nfz:nfz_dev@db:5432/els
       DATABASE_URL_ADMIN: postgres://els_admin:stamm_dev@db:5432/els
       SESSION_SECRET: nur-lokal

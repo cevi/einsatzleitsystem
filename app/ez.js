@@ -1,16 +1,16 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ARTEN, PRIOS, einsatzId } from '../lib/konstanten.js';
+import { PRIOS, einsatzId } from '../lib/konstanten.js';
 import { felder, uhr, useDaten } from './daten.js';
 import { Icon } from './lucide.js';
 import { Einsatzmaske } from './maske.js';
+import { useAlarm } from './ton.js';
 
-const ABSCHLUSS = { erledigt: 'Auftrag erledigt', intern_abgegeben: 'intern abgegeben', extern_abgegeben: 'an Extern abgegeben', abgebrochen: 'abgebrochen', fehlalarm: 'Fehlalarm' };
-
-export default function EZ() {
+export default function EZ({ nurLesen }) {
   const [d, tue, meldung, laden] = useDaten('ez/lage');
   const [wahl, setWahl] = useState(null);
   const [maske, setMaske] = useState(null); // { notruf } solange die Maske offen ist
+  const ton = useAlarm(d?.notrufe, !nurLesen);
   const kanal = useRef(null);
   const aktuell = useRef(wahl);
   useEffect(() => {
@@ -21,6 +21,7 @@ export default function EZ() {
   }, []);
   useEffect(() => { aktuell.current = wahl; }, [wahl]);
   useEffect(() => {
+    if (nurLesen) return;
     // N ausserhalb von Eingabefeldern, Alt+N ueberall
     const taste = (ev) => {
       const tippt = ev.target.closest?.('input, textarea, select, dialog');
@@ -35,23 +36,27 @@ export default function EZ() {
   if (!d) return <p>{meldung || 'Lade …'}</p>;
   const e = d.einsaetze.find((x) => x.id === wahl);
   const offen = e && !e.geschlossen;
+  const art = (x) => d.arten.find((a) => a.id === x.art_id);
   const laufend = d.einsaetze.filter((x) => !x.geschlossen), zu = d.einsaetze.filter((x) => x.geschlossen);
   const karte = (x) => <div key={x.id} className={`karte klick p${x.prio} ${x.geschlossen ? 'zu' : ''} ${x.id === wahl ? 'wahl' : ''}`} onClick={() => waehle(x.id)}>
-    <button className="eid" aria-pressed={x.id === wahl}>{einsatzId(x.id)}</button> <b>{x.stichwort}</b><br />{[ARTEN[x.art], x.ort, uhr(x.eroeffnet)].filter(Boolean).join(' · ')}
+    <button className="eid" aria-pressed={x.id === wahl}>{einsatzId(x.id)}</button> {art(x) && <Icon name={art(x).icon} farbe={art(x).farbe} />} <b>{x.stichwort}</b><br />{[art(x)?.name, x.ort, uhr(x.eroeffnet)].filter(Boolean).join(' · ')}
     <div className="zugeteilt">{d.einheiten.filter((u) => u.einsatz_id === x.id).map((u) => <span key={u.id}><Icon name={u.icon} farbe={u.farbe} /> {u.name}</span>)}</div>
   </div>;
   return (<>
     {meldung && <div className="fehler" role="alert">{meldung}</div>}
+    {ton.gesperrt && <div className="hinweis tonsperre" role="alert"><Icon name="volume-off" /> Der Browser blockiert den Alarmton. <button onClick={ton.testen}>Ton einschalten</button></div>}
     {maske && <Einsatzmaske d={d} notruf={maske.notruf} onZu={() => setMaske(null)} onFertig={(id) => { setMaske(null); waehle(id); laden(); }} />}
     <main>
       <div>
-        <button className="neuer-einsatz" onClick={() => setMaske({})}><Icon name="plus" /> Neuer Einsatz <kbd>N</kbd></button>
-        <section><h2>Neue Notrufe ({d.notrufe.length})</h2>
+        {!nurLesen && <button className="neuer-einsatz" onClick={() => setMaske({})}><Icon name="plus" /> Neuer Einsatz <kbd>N</kbd></button>}
+        <section className={ton.klingelt && !nurLesen ? 'klingelt' : ''}><div className="einsatzkopf"><h2 className="klein">Neue Notrufe ({d.notrufe.length})</h2>
+          {!nurLesen && (ton.klingelt ? <button onClick={ton.stummschalten}><Icon name="bell-off" /> Stumm</button>
+            : <button title="Alarmton testen" aria-label="Alarmton testen" onClick={ton.testen}><Icon name="volume-2" /></button>)}</div>
           {d.notrufe.map((n) => <div key={n.id} className="karte notruf">
             <b>{n.name}</b> · {uhr(n.eingang)}<br />{n.fallnummer} {n.telefon}<br />{n.text}
             {n.lat != null && <div><a href={`https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lng}#map=18/${n.lat}/${n.lng}`} target="_blank" rel="noreferrer">Standort</a> {n.genauigkeit_m ? `±${Math.round(n.genauigkeit_m)} m` : '(Genauigkeit unbekannt)'}</div>}
-            <div className="zeile"><button className="haupt" onClick={() => setMaske({ notruf: n })}>Einsatz eröffnen</button>
-              {offen && <button onClick={() => tue('ez/notrufZuordnen', { notrufId: n.id, einsatzId: e.id })}>zu {einsatzId(e.id)}</button>}</div>
+            {!nurLesen && <div className="zeile"><button className="haupt" onClick={() => setMaske({ notruf: n })}>Einsatz eröffnen</button>
+              {offen && <button onClick={() => tue('ez/notrufZuordnen', { notrufId: n.id, einsatzId: e.id })}>zu {einsatzId(e.id)}</button>}</div>}
           </div>)}
         </section>
         <section><h2>Laufende Einsätze ({laufend.length})</h2>{laufend.map(karte)}</section>
@@ -60,18 +65,18 @@ export default function EZ() {
       <div>
         {e && <section>
           <div className="einsatzkopf"><h2><span className="eid">{einsatzId(e.id)}</span> {e.stichwort}</h2><button onClick={() => waehle(null)}>Schliessen</button></div>
-          {e.geschlossen && <p>Abgeschlossen {uhr(e.geschlossen)}: {ABSCHLUSS[e.abschlussart]}</p>}
-          <dl><dt>Art</dt><dd>{ARTEN[e.art]}, {PRIOS[e.prio]}</dd>{e.ort && <><dt>Ort</dt><dd>{e.ort}</dd></>}
+          {e.geschlossen && <p>Abgeschlossen {uhr(e.geschlossen)}: {d.abschlussarten.find((a) => a.id === e.abschlussart_id)?.name}</p>}
+          <dl><dt>Art</dt><dd>{art(e) && <><Icon name={art(e).icon} farbe={art(e).farbe} /> {art(e).name}, </>}{PRIOS[e.prio]}</dd>{e.ort && <><dt>Ort</dt><dd>{e.ort}</dd></>}
             {e.angaben.map((a, i) => <div key={i}><dt>{a.bezeichnung}</dt><dd>{a.wert}</dd></div>)}</dl>
-          {offen && <div className="zeile">
+          {offen && !nurLesen && <div className="zeile">
             <button onClick={() => tue('ez/patientAnmelden', { einsatzId: e.id })}>Patient beim Notfallzentrum anmelden</button>
             <form onSubmit={(ev) => tue('ez/abschliessen', { ...felder(ev), einsatzId: e.id })}>
-              <select name="abschlussart" aria-label="Abschlussart">{Object.entries(ABSCHLUSS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              <select name="abschlussartId" aria-label="Abschlussart">{d.abschlussarten.filter((a) => a.aktiv).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
               <button>Einsatz abschliessen</button></form>
           </div>}
         </section>}
         <section><h2>{e ? `Journal ${einsatzId(e.id)}` : 'Journal aller Einsätze'}</h2>
-          <JournalEingabe d={d} start={wahl} laufend={laufend} tue={tue} />
+          {!nurLesen && <JournalEingabe d={d} start={wahl} laufend={laufend} tue={tue} />}
           {d.journal.filter((j) => !e || j.einsatz_id === e.id).reverse().map((j) =>
             <div key={j.id} className={`log ${j.automatisch ? 'auto' : ''}`}><time>{uhr(j.zeit)}</time>
               {!e && j.einsatz_id && <button className="eid" onClick={() => waehle(j.einsatz_id)}>{einsatzId(j.einsatz_id)}</button>} {j.text} <small>({j.autor})</small></div>)}
@@ -80,11 +85,11 @@ export default function EZ() {
       <section><h2>Einheiten</h2>
         {d.einheiten.map((u) => <div key={u.id} className="karte" style={{ borderLeftColor: u.farbe }}>
           <div className="einheit" title={u.typ}><Icon name={u.icon} farbe={u.farbe} /><b>{u.name}</b> {u.einsatz_id && <button className="eid" onClick={() => waehle(u.einsatz_id)}>{einsatzId(u.einsatz_id)}</button>}</div>
-          <div className="zeile">
+          {nurLesen ? <div>{((s) => `${s.nummer} ${s.name}`)(d.status.find((s) => s.id === u.status_id))}</div> : <div className="zeile">
             <select aria-label={`Status ${u.name}`} value={u.status_id} onChange={(ev) => tue('ez/status', { einheitId: u.id, statusId: ev.target.value })}>
               {d.status.map((s) => <option key={s.id} value={s.id} disabled={s.kategorie === 'im_einsatz' && !u.einsatz_id}>{s.nummer} {s.name}</option>)}</select>
             {offen && u.kategorie === 'bereit' && <button className="haupt" onClick={() => tue('ez/disponieren', { einheitId: u.id, einsatzId: e.id })}>→ {einsatzId(e.id)}</button>}
-          </div>
+          </div>}
         </div>)}
       </section>
     </main>

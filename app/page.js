@@ -23,8 +23,8 @@ export default function Seite() {
   </>);
   return (<>
     <Kopf titel={ROLLEN[me.rolle]}>
-      {me.rolle === 'ez' && <button onClick={() => window.open('/karte', 'els-karte', 'width=1100,height=800')}>Karte öffnen</button>} {me.name} <button onClick={async () => { await api('logout', {}); laden(); }}>Abmelden</button></Kopf>
-    {me.rolle === 'ez' ? <EZ /> : me.rolle === 'nfz' ? <NFZ /> : <Admin />}
+      {['ez', 'leitung'].includes(me.rolle) && <button onClick={() => window.open('/karte', 'els-karte', 'width=1100,height=800')}>Karte öffnen</button>} {me.name} <button onClick={async () => { await api('logout', {}); laden(); }}>Abmelden</button></Kopf>
+    {['ez', 'leitung'].includes(me.rolle) ? <EZ key={me.rolle} nurLesen={me.rolle === 'leitung'} /> : me.rolle === 'nfz' ? <NFZ /> : <Admin />}
   </>);
 }
 

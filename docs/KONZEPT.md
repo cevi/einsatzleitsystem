@@ -1,19 +1,20 @@
 # Konzept Einsatzleitsystem conveniat27
 
 ## Rollen
-| Recht | EZ | Notfallzentrum | Administration |
-|---|---|---|---|
-| Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nein | nein |
-| Einsatzjournal lesen und schreiben | ja | nein | nein, Änderungen an Stammdaten werden eingetragen |
-| Patient anmelden (nur Einsatznummer und Stichwort) | ja | sieht Anmeldung | nein |
-| Patienten und Behandlungsprotokolle | nein | ja | nein |
-| Personendaten zum Armband | nein | ja | nein |
-| Einheiten, Status, Einsatzmaske, Logo und Rollenzuordnung verwalten | nein | nein | ja |
+| Recht | EZ | Leitung | Notfallzentrum | Administration |
+|---|---|---|---|---|
+| Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nur sehen | nein | nein |
+| Einsatzjournal lesen und schreiben | ja | nur lesen | nein | nein, Änderungen an Stammdaten werden eingetragen |
+| Patient anmelden (nur Einsatznummer und Stichwort) | ja | nein | sieht Anmeldung | nein |
+| Patienten und Behandlungsprotokolle | nein | nein | ja | nein |
+| Personendaten zum Armband | nein | nein | ja | nein |
+| Einheiten, Status, Einsatzmaske, Listen, Logos und Rollenzuordnung verwalten | nein | nein | nein | ja |
+| Daten löschen | nein | nein | nein | ja, ohne sie lesen zu können |
 
-Durchgesetzt in der API und zusätzlich durch getrennte Datenbankbenutzer und Schemas. Journal und Protokoll sind nur anfügbar.
+Durchgesetzt in der API und zusätzlich durch getrennte Datenbankbenutzer und Schemas. Journal und Protokoll sind nur anfügbar; einzige Ausnahme ist «Daten löschen».
 Wer den Server oder die Datenbank administriert, kann trotzdem alles lesen.
 
-Noch zu entscheiden: Rollen Lagerleitung (nur lesen?), Einheiten im Feld, Verwaltung der Benutzer.
+Noch zu entscheiden: Einheiten im Feld, Verwaltung der Benutzer.
 
 ## Status der Einheiten
 Nummer, Name und Farbe sind frei wählbar. Das Verhalten hängt nur an der Kategorie:
@@ -26,8 +27,22 @@ Gelöschte Einheiten bleiben in der Datenbank markiert, damit frühere Einsätze
 
 ## Einsatzmaske
 Bezeichnung, Reihenfolge, Pflicht und Sichtbarkeit der Felder sind im Admin-Bereich einstellbar, eigene Felder kommen dort dazu.
-Stichwort, Art, Priorität und Ort sind Standardfelder: ausblendbar (ausser dem Stichwort), aber nicht löschbar. Ausgeblendet gilt «Allg. Hilfe» und Prio 2.
+Stichwort, Art, Priorität und Ort sind Standardfelder: ausblendbar (ausser dem Stichwort), aber nicht löschbar. Ist die Art ausgeblendet, bleibt sie leer; ohne Priorität gilt Prio 2.
 Die übrigen Angaben speichert der Einsatz samt Bezeichnung, spätere Änderungen am Formular berühren ihn nicht.
+
+## Listen
+Notfallarten (mit Icon und Farbe) und Abschlussarten sind im Admin-Bereich einstellbar. Verwendete Einträge lassen sich nur ausblenden, je einer muss sichtbar bleiben.
+Stichwörter sind Vorschläge für die Einsatzmaske. Ein bekanntes Stichwort setzt Art und Priorität, solange sie niemand selbst gewählt hat.
+
+## Alarmton
+Neue Notrufe klingeln in der EZ sofort und danach alle 9 Sekunden, bis sie zugeordnet oder an diesem Arbeitsplatz stumm geschaltet sind. Der Klang stammt aus conveniat-webpage.
+Browser geben Ton erst nach einem Klick frei. Solange er blockiert ist, steht oben ein Hinweis. Das Fenster der EZ muss offen bleiben.
+
+## Daten löschen
+Die Administration löscht entweder alle Einsatz- und Patientendaten oder zusätzlich Personenliste, Einheiten und Einstellungen (zurück auf Startwerte). Die Rollenzuordnung bleibt.
+Verlangt werden eine Bestätigung und ein Sicherheitscode zum Abtippen (5 Minuten, eine Person, ein Versuch). Das schützt vor Versehen, nicht vor jemandem mit Admin-Zugang.
+Das Löschen steht danach als erster Eintrag im Journal. Sicherungen der Datenbank sind nicht betroffen und müssen separat gelöscht werden.
+`einsatz.daten_loeschen` enthält die Startwerte: neue Tabellen und Startwerte dort nachführen, der Test vergleicht mit einer frischen Installation.
 
 ## Rollen aus der Cevi.DB
 Wie in conveniat-webpage (`CEVIDB_GROUP_*`) hängt ein Recht an einer Gruppen-ID. Zusätzlich lässt sich eine Zuordnung auf eine Rolle in der Gruppe einschränken.
@@ -72,7 +87,7 @@ Login und Karten müssen dann ebenfalls lokal funktionieren. Papierformulare ble
 - Protokoll über Aktenzugriffe auswertbar machen
 
 ## Noch nicht enthalten
-Offline-Karte, PDF-Export, Benachrichtigung mit Ton, Zusammenarbeit mit externen Rettungsdiensten, strukturierte Vitalwerte.
+Offline-Karte, PDF-Export, Zusammenarbeit mit externen Rettungsdiensten, strukturierte Vitalwerte.
 
 ## Bezug zu THOT
 Begriffe und Abläufe sind an THOT angelehnt, der Code ist neu geschrieben. THOT steht unter GPLv3; übernommener Code würde diese Lizenz mitbringen.

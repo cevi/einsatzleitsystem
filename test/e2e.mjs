@@ -17,9 +17,21 @@ const ok = (wert, soll, was) => { assert.deepEqual(wert, soll, was); console.log
 const ez = (await call('login', { body: { name: 'Eva EZ', rolle: 'ez' } })).cookie;
 const nfz = (await call('login', { body: { name: 'Nils NFZ', rolle: 'nfz' } })).cookie;
 const admin = (await call('login', { body: { name: 'Ada Admin', rolle: 'admin' } })).cookie;
+const leitung = (await call('login', { body: { name: 'Lea Leitung', rolle: 'leitung' } })).cookie;
+// Stammdaten ohne IDs, Einstellung ueber die Statusnummern: so sind zwei Staende vergleichbar
+const startwerte = async () => {
+  const s = (await call('admin/stammdaten', { cookie: admin })).data;
+  const ohne = (l) => l.map(({ id, art_id, ...w }) => ({ ...w, art: s.arten.find((a) => a.id === art_id)?.name }));
+  const nummer = (id) => s.status.find((x) => x.id === id).nummer;
+  return { typen: ohne(s.typen), status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
+    logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss)] };
+};
+const frisch = await startwerte();
 const lageEz = async () => (await call('ez/lage', { cookie: ez })).data;
 const statusId = Object.fromEntries((await lageEz()).status.map((s) => [s.nummer, s.id]));
 const felder = Object.fromEntries((await lageEz()).formular.map((f) => [f.schluessel, f.id]));
+const arten = Object.fromEntries((await lageEz()).arten.map((a) => [a.name, String(a.id)]));
+const HILFE = arten['Allg. Hilfe'];
 const neuerEinsatz = (werte, rest) => call('ez/einsatzNeu', { cookie: ez, body: { felder: Object.fromEntries(Object.entries(werte).map(([k, w]) => [felder[k] ?? k, w])), ...rest } });
 
 const notruf = { externalId: 'chat-1', fallnummer: 'TEST-001', name: 'Testperson', lat: 47.1, lng: 8.1 };
@@ -28,7 +40,7 @@ const a = await call('v1/notrufe', { body: notruf, token: 'dev-token' });
 const b = await call('v1/notrufe', { body: { ...notruf, genauigkeit: 12 }, token: 'dev-token' });
 ok(a.data.id, b.data.id, 'Doppelt gesendeter Notruf ergibt nur einen');
 
-const e = (await neuerEinsatz({ stichwort: 'Sturz', art: 'sanitaet', prio: '2', melder: 'Testperson' }, { notrufId: a.data.id })).data.id;
+const e = (await neuerEinsatz({ stichwort: 'Sturz', art: arten['Sanität'], prio: '2', melder: 'Testperson' }, { notrufId: a.data.id })).data.id;
 ok((await call('ez/disponieren', { cookie: ez, body: { einsatzId: e, einheitId: 1 } })).status, 200, 'Einheit disponiert');
 ok((await call('ez/disponieren', { cookie: ez, body: { einsatzId: e, einheitId: 1 } })).status, 409, 'Keine Doppeldisposition');
 ok((await lageEz()).einheiten.find((x) => x.id === 1).status_id, statusId[3], 'Disposition setzt Status 3');
@@ -52,7 +64,10 @@ ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04000000000000' } 
 ok((await call('ez/standort', { cookie: ez, body: { einsatzId: e, lat: 46.5028, lng: 8.3012 } })).status, 200, 'Standort auf der Karte gesetzt');
 ok((await call('ez/standort', { cookie: nfz, body: { einsatzId: e, lat: 46.5, lng: 8.3 } })).status, 403, 'NFZ kann keinen Standort setzen');
 
-await call('ez/abschliessen', { cookie: ez, body: { einsatzId: e, abschlussart: 'erledigt' } });
+const abschluss = Object.fromEntries((await lageEz()).abschlussarten.map((a) => [a.name, a.id]));
+ok((await call('ez/abschliessen', { cookie: ez, body: { einsatzId: e, abschlussartId: 9999 } })).status, 409, 'Unbekannte Abschlussart abgelehnt');
+await call('ez/abschliessen', { cookie: ez, body: { einsatzId: e, abschlussartId: abschluss['Auftrag erledigt'] } });
+
 const lage = (await call('ez/lage', { cookie: ez })).data;
 ok(lage.einheiten.find((x) => x.id === 1).status_id, statusId[1], 'Abschluss gibt Einheiten mit Status 1 frei');
 ok(lage.journal.length >= 7, true, 'Handlungen stehen im Journal');
@@ -92,18 +107,18 @@ const eintraege = (await lageEz()).journal.map((j) => j.text);
 ok(eintraege.includes('Technik A: 1 Einsatzbereit Funk → 7 Pause') && eintraege.includes('Administration: Einheit Technik A gelöscht'), true, 'Änderungen stehen im Klartext im Journal');
 
 // Einsatzmaske
-const maske = await neuerEinsatz({ stichwort: 'Brand', art: 'feuer', ort: 'Küche', auftrag: 'Rauch' }, { einheiten: [2, 5] });
+const maske = await neuerEinsatz({ stichwort: 'Brand', art: arten.Feuerwehr, ort: 'Küche', auftrag: 'Rauch' }, { einheiten: [2, 5] });
 const brand = maske.data.id;
 let stand = await lageEz();
 ok(stand.einheiten.filter((x) => x.einsatz_id === brand).map((x) => x.id).sort(), [2, 5], 'Einheiten direkt beim Eröffnen disponiert');
 ok(stand.einsaetze.find((x) => x.id === brand).angaben, [{ bezeichnung: 'Beschreibung / Einsatzauftrag', wert: 'Rauch' }], 'Freie Felder sind im Einsatz gespeichert');
 const anzahl = stand.einsaetze.length;
-ok((await neuerEinsatz({ stichwort: 'X', art: 'hilfe' }, { einheiten: [1, 2] })).data.fehler, 'Sani 2 ist nicht einsatzbereit', 'Belegte Einheit wird gemeldet');
+ok((await neuerEinsatz({ stichwort: 'X', art: HILFE }, { einheiten: [1, 2] })).data.fehler, 'Sani 2 ist nicht einsatzbereit', 'Belegte Einheit wird gemeldet');
 ok((await neuerEinsatz({ stichwort: 'X' })).data.fehler, '«Art des Notfalls» fehlt', 'Pflichtfeld wird verlangt');
 ok((await neuerEinsatz({ stichwort: 'X', art: 'quatsch' })).status, 400, 'Unbekannte Art abgelehnt');
 stand = await lageEz();
 ok([stand.einsaetze.length, stand.einheiten.find((x) => x.id === 1).einsatz_id], [anzahl, null], 'Abgelehnte Eingaben hinterlassen nichts');
-const zweiter = (await neuerEinsatz({ stichwort: 'Parallel', art: 'security' })).data.id;
+const zweiter = (await neuerEinsatz({ stichwort: 'Parallel', art: arten.Security })).data.id;
 await call('ez/journal', { cookie: ez, body: { einsatzId: zweiter, text: 'Nur für den zweiten' } });
 ok((await lageEz()).journal.find((j) => j.text === 'Nur für den zweiten').einsatz_id, zweiter, 'Journaleintrag geht an den gewählten Einsatz');
 
@@ -111,12 +126,12 @@ ok((await lageEz()).journal.find((j) => j.text === 'Nur für den zweiten').einsa
 ok(await verwalte('feldSpeichern', { bezeichnung: 'Zugang', typ: 'auswahl', optionen: 'Nord\n Süd \n', pflicht: 'on', aktiv: 'on' }), 200, 'Eigenes Pflichtfeld angelegt');
 const zugang = (await stamm()).felder.find((f) => f.bezeichnung === 'Zugang');
 ok(zugang.optionen, ['Nord', 'Süd'], 'Auswahlmöglichkeiten übernommen');
-ok((await neuerEinsatz({ stichwort: 'X', art: 'hilfe' })).data.fehler, '«Zugang» fehlt', 'Eigenes Pflichtfeld wird verlangt');
-ok((await neuerEinsatz({ stichwort: 'X', art: 'hilfe', [zugang.id]: 'West' })).status, 400, 'Wert ausserhalb der Auswahl abgelehnt');
-const mitZugang = (await neuerEinsatz({ stichwort: 'X', art: 'hilfe', [zugang.id]: 'Süd' })).data.id;
+ok((await neuerEinsatz({ stichwort: 'X', art: HILFE })).data.fehler, '«Zugang» fehlt', 'Eigenes Pflichtfeld wird verlangt');
+ok((await neuerEinsatz({ stichwort: 'X', art: HILFE, [zugang.id]: 'West' })).status, 400, 'Wert ausserhalb der Auswahl abgelehnt');
+const mitZugang = (await neuerEinsatz({ stichwort: 'X', art: HILFE, [zugang.id]: 'Süd' })).data.id;
 ok(await verwalte('feldLoeschen', { id: zugang.id }), 200, 'Eigenes Feld gelöscht');
 ok((await lageEz()).einsaetze.find((x) => x.id === mitZugang).angaben, [{ bezeichnung: 'Zugang', wert: 'Süd' }], 'Alte Einsätze behalten gelöschte Felder');
-ok((await neuerEinsatz({ stichwort: 'X', art: 'hilfe', [zugang.id]: 'Süd' })).status, 409, 'Eingabe in inzwischen gelöschtes Feld geht nicht still verloren');
+ok((await neuerEinsatz({ stichwort: 'X', art: HILFE, [zugang.id]: 'Süd' })).status, 409, 'Eingabe in inzwischen gelöschtes Feld geht nicht still verloren');
 ok(await verwalte('feldLoeschen', { id: felder.ort }), 409, 'Standardfeld ist nicht löschbar');
 await verwalte('feldSpeichern', { id: felder.stichwort, bezeichnung: 'Einsatzstichwort' });
 ok((await stamm()).felder.filter((f) => f.schluessel === 'stichwort').map((f) => [f.pflicht, f.aktiv]), [[true, true]], 'Stichwort bleibt immer Pflicht');
@@ -128,18 +143,49 @@ ok((await lageEz()).status.map((s) => s.id), [...ids].reverse(), 'EZ sieht die n
 ok(await verwalte('statusOrdnen', { ids: ids.slice(1) }), 409, 'Unvollständige Reihenfolge abgelehnt');
 await verwalte('statusOrdnen', { ids });
 
+// Notfallarten, Abschlussarten, Stichwörter
+const verboten = await Promise.all(['artSpeichern', 'abschlussSpeichern', 'stichwortSpeichern'].map((x) => verwalte(x, { name: 'X' }, ez)));
+ok(verboten, [403, 403, 403], 'EZ ändert keine Listen');
+const wasser = { name: 'Wasser', icon: 'waves', farbe: '#0088AA', aktiv: 'on' };
+ok([await verwalte('artSpeichern', { ...wasser, farbe: 'blau' }), await verwalte('artSpeichern', wasser), await verwalte('artSpeichern', wasser)], [400, 200, 409], 'Notfallart angelegt, ungültige Farbe und Doppel abgelehnt');
+const neueArt = (await lageEz()).arten.find((a) => a.name === 'Wasser');
+const imWasser = (await neuerEinsatz({ stichwort: 'Boot gekentert', art: String(neueArt.id) })).data.id;
+ok((await lageEz()).einsaetze.find((x) => x.id === imWasser).art_id, neueArt.id, 'Einsatz mit neuer Notfallart');
+ok(await verwalte('artLoeschen', { id: neueArt.id }), 409, 'Verwendete Notfallart ist nicht löschbar');
+ok(await verwalte('artSpeichern', { ...wasser, id: neueArt.id, aktiv: undefined }), 200, 'Notfallart ausgeblendet');
+ok((await neuerEinsatz({ stichwort: 'X', art: String(neueArt.id) })).status, 400, 'Ausgeblendete Notfallart ist nicht wählbar');
+ok((await lageEz()).arten.some((a) => a.id === neueArt.id), true, 'Frühere Einsätze zeigen ausgeblendete Notfallarten weiterhin');
+const artIds = (await stamm()).arten.map((a) => a.id);
+ok([await verwalte('artOrdnen', { ids: [...artIds].reverse() }), (await lageEz()).arten.map((a) => a.id)], [200, [...artIds].reverse()], 'Notfallarten geordnet');
+ok(await verwalte('abschlussLoeschen', { id: abschluss['Auftrag erledigt'] }), 409, 'Verwendete Abschlussart ist nicht löschbar');
+ok(await verwalte('abschlussSpeichern', { name: 'Übung', aktiv: 'on' }), 200, 'Abschlussart angelegt');
+const liste = (await stamm()).abschlussarten;
+const codes = [];
+for (const a of liste) codes.push(await verwalte('abschlussSpeichern', { id: a.id, name: a.name }));
+ok(codes, [...liste.slice(1).map(() => 200), 409], 'Die letzte sichtbare Abschlussart bleibt');
+const ausgeblendet = (await stamm()).abschlussarten.find((a) => !a.aktiv);
+ok((await call('ez/abschliessen', { cookie: ez, body: { einsatzId: imWasser, abschlussartId: ausgeblendet.id } })).status, 409, 'Ausgeblendete Abschlussart ist nicht wählbar');
+for (const a of liste) await verwalte('abschlussSpeichern', { id: a.id, name: a.name, aktiv: 'on' });
+ok(await verwalte('stichwortSpeichern', { name: 'Kreislaufkollaps', artId: arten['Sanität'], prio: '1' }), 200, 'Stichwort angelegt');
+const kollaps = (await lageEz()).stichwoerter.find((s) => s.name === 'Kreislaufkollaps');
+ok([kollaps.art_id, kollaps.prio], [Number(arten['Sanität']), 1], 'EZ erhält Stichwort mit Art und Priorität');
+ok(await verwalte('stichwortSpeichern', { name: 'Y', prio: '9' }), 400, 'Ungültige Priorität abgelehnt');
+ok(await verwalte('stichwortLoeschen', { id: kollaps.id }), 200, 'Stichwort gelöscht');
+
 // Rollen und Logo
 const gruppe = { rolle: 'ez', gruppeId: '113', gruppeName: 'Testgruppe', cevidbRolle: '' };
 ok([await verwalte('zuordnungSpeichern', gruppe), await verwalte('zuordnungSpeichern', gruppe)], [200, 409], 'Cevi.DB-Gruppe einmal pro Rolle zuordenbar');
 ok(await verwalte('zuordnungSpeichern', { ...gruppe, rolle: 'chef' }), 400, 'Unbekannte Rolle abgelehnt');
 const [zuordnung] = (await stamm()).zuordnungen;
 ok([zuordnung.gruppe_id, await verwalte('zuordnungLoeschen', { id: zuordnung.id })], [113, 200], 'Zuordnung gespeichert und gelöscht');
-const logo = async () => { const r = await fetch(`${BASE}/api/logo`); return [r.status, r.headers.get('content-type'), r.headers.get('content-security-policy')?.includes('sandbox')]; };
+const logo = async (variante = 'hell') => { const r = await fetch(`${BASE}/api/logo/${variante}`); return [r.status, r.headers.get('content-type'), r.headers.get('content-security-policy')?.includes('sandbox')]; };
 ok(await logo(), [200, 'image/svg+xml', true], 'Standardlogo ohne Anmeldung sichtbar');
-ok(await verwalte('logoSpeichern', { datei: 'data:text/html;base64,PGI+' }), 400, 'Andere Dateitypen als Logo abgelehnt');
-ok(await verwalte('logoSpeichern', { datei: `data:image/png;base64,${Buffer.alloc(512001).toString('base64')}` }), 400, 'Zu grosses Logo abgelehnt');
-ok([await verwalte('logoSpeichern', { datei: 'data:image/png;base64,iVBORw0KGgo=' }), (await logo())[1]], [200, 'image/png'], 'Logo ersetzt');
-ok([await verwalte('logoLoeschen', {}), (await logo())[1]], [200, 'image/svg+xml'], 'Standardlogo wiederhergestellt');
+ok(await verwalte('logoSpeichern', { variante: 'hell', datei: 'data:text/html;base64,PGI+' }), 400, 'Andere Dateitypen als Logo abgelehnt');
+ok(await verwalte('logoSpeichern', { variante: 'hell', datei: `data:image/png;base64,${Buffer.alloc(512001).toString('base64')}` }), 400, 'Zu grosses Logo abgelehnt');
+ok([await verwalte('logoSpeichern', { variante: 'hell', datei: 'data:image/png;base64,iVBORw0KGgo=' }), (await logo())[1]], [200, 'image/png'], 'Logo ersetzt');
+ok((await logo('dunkel'))[1], 'image/svg+xml', 'Dunkles Logo bleibt davon unberührt');
+ok([(await fetch(`${BASE}/api/logo/bunt`)).status, await verwalte('logoLoeschen', { variante: 'bunt' })], [404, 400], 'Unbekannte Logovariante abgelehnt');
+ok([await verwalte('logoLoeschen', { variante: 'hell' }), (await logo())[1]], [200, 'image/svg+xml'], 'Standardlogo wiederhergestellt');
 
 // Auch an der Anwendung vorbei halten die Datenbankrechte
 const db = async (user, pw, sql) => {
@@ -156,3 +202,47 @@ ok(await db('els_admin', 'stamm_dev', 'SELECT * FROM einsatz.notruf'), '42501', 
 ok(await db('els_admin', 'stamm_dev', 'SELECT * FROM medizin.patient'), '42501', 'DB: Administration liest keine Patienten');
 ok(await db('els_ez', 'ez_dev', "UPDATE einsatz.einheit SET name='x'"), '42501', 'DB: EZ ändert keine Stammdaten');
 ok(await db('els_ez', 'ez_dev', 'SELECT * FROM einsatz.rollenzuordnung'), '42501', 'DB: EZ liest keine Rollenzuordnung');
+ok(await db('els_leitung', 'leitung_dev', "INSERT INTO einsatz.journal (autor, automatisch, text) VALUES ('x', false, 'x')"), '42501', 'DB: Leitung schreibt kein Journal');
+ok(await db('els_leitung', 'leitung_dev', "UPDATE einsatz.einsatz SET stichwort='x'"), '42501', 'DB: Leitung ändert keine Einsätze');
+ok(await db('els_leitung', 'leitung_dev', 'SELECT * FROM medizin.patient'), '42501', 'DB: Leitung liest keine Patienten');
+ok(await db('els_ez', 'ez_dev', 'SELECT einsatz.daten_loeschen(false)'), '42501', 'DB: EZ kann keine Daten löschen');
+ok(await db('els_leitung', 'leitung_dev', 'SELECT einsatz.daten_loeschen(false)'), '42501', 'DB: Leitung kann keine Daten löschen');
+
+// Leitung: liest dieselbe Lage, sonst nichts
+const lageLeitung = (await call('ez/lage', { cookie: leitung })).data;
+ok([lageLeitung.rolle, lageLeitung.journal.length], ['leitung', (await lageEz()).journal.length], 'Leitung liest Lage und Journal');
+const versuche = [];
+for (const aktion of ['einsatzNeu', 'journal', 'status', 'disponieren', 'abschliessen', 'standort', 'patientAnmelden', 'notrufZuordnen'])
+  versuche.push((await call(`ez/${aktion}`, { cookie: leitung, body: { text: 'x', einsatzId: 1 } })).status);
+ok(versuche, versuche.map(() => 403), 'Leitung kann nichts ändern');
+ok([(await call('nfz/uebersicht', { cookie: leitung })).status, (await call('admin/stammdaten', { cookie: leitung })).status], [403, 403], 'Leitung sieht weder Notfallzentrum noch Administration');
+
+// Daten löschen
+const code = async (umfang, cookie = admin) => (await call('admin/loeschcode', { cookie, body: { umfang } })).data;
+const loesche = (c, rest, cookie = admin) => call('admin/datenLoeschen', { cookie, body: { codeId: c.id, code: c.code, verstanden: 'on', ...rest } });
+ok([(await call('admin/loeschcode', { cookie: ez, body: { umfang: 'alles' } })).status, (await loesche({ id: 'x', code: 'x' }, {}, ez)).status], [403, 403], 'EZ kann keine Daten löschen');
+const vorher = (await lageEz()).einsaetze.length;
+let c = await code('einsatzdaten');
+ok([c.bestand.einsaetze, c.bestand.patienten], [vorher, 1], 'Umfang wird vor dem Löschen angezeigt');
+ok([(await loesche(c, { code: 'FALSCH' })).status, (await loesche(c)).status], [400, 409], 'Falscher Code löscht nichts und verbraucht den Code');
+ok((await loesche(await code('einsatzdaten'), { verstanden: undefined })).status, 400, 'Ohne Bestätigung wird nichts gelöscht');
+const andere = (await call('login', { body: { name: 'Andere Admin', rolle: 'admin' } })).cookie;
+ok((await loesche(await code('einsatzdaten'), {}, andere)).status, 409, 'Code gilt nur für die Person, die ihn angefordert hat');
+ok((await lageEz()).einsaetze.length, vorher, 'Bis hier ist nichts gelöscht');
+const einheitenVorher = (await lageEz()).einheiten.map((x) => x.name);
+c = await code('einsatzdaten');
+ok([(await loesche(c)).status, (await loesche(c)).status], [200, 409], 'Einsatzdaten gelöscht, Code gilt nur einmal');
+let leer = await lageEz();
+ok([leer.einsaetze.length, leer.notrufe.length, leer.journal.map((j) => j.text)], [0, 0, ['Administration: Alle Einsatz- und Patientendaten gelöscht']], 'Übrig bleibt nur der Eintrag über das Löschen');
+ok([leer.einheiten.map((x) => x.name), leer.einheiten.every((x) => x.kategorie !== 'im_einsatz' && !x.einsatz_id)], [einheitenVorher, true], 'Einheiten bleiben und sind frei');
+ok((await call('nfz/uebersicht', { cookie: nfz })).data, { angemeldet: [], patienten: [] }, 'Patienten sind gelöscht');
+ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).status, 200, 'Personenliste zu den Armbändern bleibt');
+ok((await neuerEinsatz({ stichwort: 'Neu', art: HILFE })).data.id, 1, 'Einsatznummern beginnen wieder bei 1');
+await verwalte('zuordnungSpeichern', gruppe);
+await verwalte('statusSpeichern', { nummer: 9, name: 'Eigener Status', farbe: '#123456', kategorie: 'bereit' });
+ok((await loesche(await code('alles'))).status, 200, 'Sämtliche Daten gelöscht');
+leer = await lageEz();
+ok([leer.einsaetze.length, leer.einheiten.length, leer.journal.length], [0, 0, 1], 'Keine Einsätze und Einheiten mehr');
+ok(await startwerte(), frisch, 'Einstellungen entsprechen einer frischen Installation');
+ok((await stamm()).zuordnungen.length, 1, 'Rollenzuordnung bleibt');
+ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).status, 404, 'Personenliste ist gelöscht');

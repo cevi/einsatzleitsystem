@@ -1,13 +1,23 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Icon } from './lucide.js';
 
-/** Kopfzeile jeder Seite: Logo aus dem Admin-Bereich, daneben der Titel. */
+/** Kopfzeile jeder Seite: Logo aus dem Admin-Bereich, daneben der Titel, rechts der Umschalter fuer die Ansicht. */
 export function Kopf({ titel, children }) {
   const [version, setVersion] = useState(0);
   useEffect(() => {
-    const neu = () => setVersion((v) => v + 1);
-    addEventListener('logo', neu);
-    return () => removeEventListener('logo', neu);
+    const logo = () => setVersion((v) => v + 1);
+    // andere Fenster (z.B. die Karte) ziehen mit
+    const ansicht = (ev) => { if (ev.key === 'ansicht' && ev.newValue) document.documentElement.dataset.ansicht = ev.newValue; };
+    addEventListener('logo', logo); addEventListener('storage', ansicht);
+    return () => { removeEventListener('logo', logo); removeEventListener('storage', ansicht); };
   }, []);
-  return <header><img src={`/api/logo?v=${version}`} alt="Logo" /><h1>{titel}</h1><div className="kopf-rechts">{children}</div></header>;
+  const wechsle = (ansicht) => { localStorage.setItem('ansicht', ansicht); document.documentElement.dataset.ansicht = ansicht; };
+  return <header>
+    <img className="nur-hell" src={`/api/logo/hell?v=${version}`} alt="Logo" /><img className="nur-dunkel" src={`/api/logo/dunkel?v=${version}`} alt="Logo" />
+    <h1>{titel}</h1>
+    <div className="kopf-rechts">{children}
+      <button className="nur-hell" title="Dunkle Ansicht einschalten" aria-label="Dunkle Ansicht einschalten" onClick={() => wechsle('dunkel')}><Icon name="moon" /></button>
+      <button className="nur-dunkel" title="Helle Ansicht einschalten" aria-label="Helle Ansicht einschalten" onClick={() => wechsle('hell')}><Icon name="sun" /></button></div>
+  </header>;
 }

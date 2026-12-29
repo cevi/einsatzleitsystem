@@ -16,7 +16,15 @@ export function useDaten(pfad) {
   const [fehler, setFehler] = useState('');
   const [verbunden, setVerbunden] = useState(true);
   const laden = useCallback(() => api(pfad).then((d) => { setDaten(d); setVerbunden(true); }).catch(() => setVerbunden(false)), [pfad]);
-  useEffect(() => { laden(); const t = setInterval(laden, 3000); return () => clearInterval(t); }, [laden]);
+  useEffect(() => {
+    laden();
+    // Takt aus einem Worker: in verdeckten Fenstern bremst der Browser Timer bis auf einmal pro Minute, ein Notruf kaeme zu spaet
+    const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 3000)']));
+    const takt = new Worker(url);
+    takt.onmessage = laden;
+    return () => { takt.terminate(); URL.revokeObjectURL(url); };
+  }, [laden]);
+
   const tue = async (aktion, body) => {
     try { const r = await api(aktion, body); setFehler(''); await laden(); return r; }
     catch (e) { setFehler(e.message); return null; }

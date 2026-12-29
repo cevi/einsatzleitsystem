@@ -9,11 +9,11 @@ export const dynamic = 'force-dynamic';
 
 const session = (req) => readSession(req.cookies.get('els')?.value);
 
-/** Jeder Aufruf nennt genau eine Rolle, die ihn darf. */
-function verlange(req, rolle) {
+/** Jeder Aufruf nennt die Rollen, die ihn duerfen. */
+function verlange(req, ...rollen) {
   const s = session(req);
   if (!s) throw new Fehler(401, 'Nicht angemeldet');
-  if (s.rolle !== rolle) throw new Fehler(403, 'Keine Berechtigung');
+  if (!rollen.includes(s.rolle)) throw new Fehler(403, 'Keine Berechtigung');
   return s;
 }
 
@@ -30,7 +30,7 @@ async function handle(req, ctx) {
 
     if (bereich === 'me') { const s = session(req); return Response.json(s ?? { devLogin: devLogin() }); }
     if (bereich === 'logo' && !post) {
-      const { typ, daten } = await admin.logo();
+      const { typ, daten } = await admin.logo(name);
       // Ein SVG kann Skripte enthalten: direkt aufgerufen darf es nichts ausfuehren
       return new Response(daten, { headers: { 'content-type': typ, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" } });
@@ -50,8 +50,8 @@ async function handle(req, ctx) {
     }
 
     if (bereich === 'ez') {
+      if (!post && name === 'lage') return Response.json(await einsatz.lage(verlange(req, 'ez', 'leitung').rolle));
       const s = verlange(req, 'ez');
-      if (!post && name === 'lage') return Response.json(await einsatz.lage());
       if (post && Object.hasOwn(einsatz.aktionen, name)) return Response.json((await einsatz.aktionen[name](s.name, body)) ?? {});
     }
     if (bereich === 'nfz') {

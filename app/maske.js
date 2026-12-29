@@ -17,6 +17,18 @@ export function Einsatzmaske({ d, notruf, onFertig, onZu }) {
     return () => clearInterval(t);
   }, []);
 
+  // Ein bekanntes Stichwort bringt Art und Prioritaet mit, ausser jemand hat sie schon selbst gewaehlt
+  const selbst = useRef(new Set());
+  const uebernimm = (ev) => {
+    const text = ev.target.value.trim().toLowerCase();
+    const s = d.stichwoerter.find((x) => x.name.toLowerCase() === text);
+    if (!s) return;
+    for (const [schluessel, wert] of [['art', s.art_id], ['prio', s.prio]]) {
+      const feld = d.formular.find((f) => f.schluessel === schluessel);
+      if (feld && wert && !selbst.current.has(schluessel)) dialog.current.querySelector(`select[name="${feld.id}"]`).value = wert;
+    }
+  };
+
   const vorgabe = { prio: '2', auftrag: notruf?.text, melder: notruf?.name, kontakt: notruf?.telefon };
   const abbrechen = (ev) => {
     ev.preventDefault();
@@ -40,10 +52,10 @@ export function Einsatzmaske({ d, notruf, onFertig, onZu }) {
       <div className="maskeninhalt">
         <div className="felder">{d.formular.map((f) => {
           const attribute = { name: f.id, required: f.pflicht, defaultValue: vorgabe[f.schluessel] ?? '' };
-          const optionen = auswahl(f);
+          const optionen = auswahl(f, d.arten);
           return <label key={f.id} className={`feld ${f.schluessel ?? ''} ${f.typ}`}><span>{f.bezeichnung}{f.pflicht && ' *'}</span>
-            {optionen ? <select {...attribute}><option value="">Bitte wählen</option>{optionen.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-              : f.typ === 'mehrzeilig' ? <textarea rows="4" maxLength="5000" {...attribute} /> : <input maxLength="300" autoComplete="off" {...attribute} />}</label>;
+            {optionen ? <select {...attribute} onChange={() => selbst.current.add(f.schluessel)}><option value="">Bitte wählen</option>{optionen.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              : f.typ === 'mehrzeilig' ? <textarea rows="4" maxLength="5000" {...attribute} /> : <input maxLength="300" autoComplete="off" {...attribute} {...(f.schluessel === 'stichwort' && { list: 'stichwoerter', onChange: uebernimm })} />}</label>;
         })}</div>
         <fieldset><legend>Einheiten disponieren{gewaehlt.length > 0 && ` (${gewaehlt.length})`}</legend>
           {[...d.einheiten].sort((a, b) => bereit(b) - bereit(a)).map((u) => {
@@ -54,6 +66,7 @@ export function Einsatzmaske({ d, notruf, onFertig, onZu }) {
           })}
         </fieldset>
       </div>
+      <datalist id="stichwoerter">{d.stichwoerter.map((s) => <option key={s.id} value={s.name} />)}</datalist>
       <div className="maskenfuss"><small>* Pflichtfeld</small>
         <button type="button" onClick={abbrechen}>Abbrechen <kbd>Esc</kbd></button>
         <button className="gruen-knopf" disabled={sendet}>Einsatz erstellen <kbd>Ctrl + Enter</kbd></button></div>
