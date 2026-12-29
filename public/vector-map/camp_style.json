@@ -1,0 +1,334 @@
+{
+  "version": 8,
+  "name": "conveniat27 camp map",
+  "glyphs": "https://vectortiles.geo.admin.ch/fonts/{fontstack}/{range}.pbf",
+  "sources": {
+    "base_v1.0.0": {
+      "url": "https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0/tiles.json",
+      "type": "vector"
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#F6F7F2"
+      }
+    },
+    {
+      "id": "forest",
+      "type": "fill",
+      "source": "base_v1.0.0",
+      "source-layer": "landcover",
+      "filter": ["match", ["get", "class"], ["forest", "wood"], true, false],
+      "paint": {
+        "fill-color": "#D6E5C9"
+      }
+    },
+    {
+      "id": "water",
+      "type": "fill",
+      "source": "base_v1.0.0",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#B7D6E6"
+      }
+    },
+    {
+      "id": "contour-10m",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "contour_line",
+      "minzoom": 15.5,
+      "filter": [
+        "all",
+        ["!", ["has", "lake_depth"]],
+        ["!=", ["%", ["to-number", ["get", "ele"], 0], 20], 0]
+      ],
+      "paint": {
+        "line-color": "#A88B5A",
+        "line-opacity": 0.45,
+        "line-width": 0.6
+      }
+    },
+    {
+      "id": "contour-20m",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "contour_line",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        ["!", ["has", "lake_depth"]],
+        ["==", ["%", ["to-number", ["get", "ele"], 0], 20], 0],
+        ["!=", ["%", ["to-number", ["get", "ele"], 0], 100], 0]
+      ],
+      "paint": {
+        "line-color": "#A88B5A",
+        "line-opacity": 0.55,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.6, 17, 1]
+      }
+    },
+    {
+      "id": "contour",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "contour_line",
+      "minzoom": 13,
+      "filter": [
+        "all",
+        ["!", ["has", "lake_depth"]],
+        ["==", ["%", ["to-number", ["get", "ele"], 0], 100], 0]
+      ],
+      "paint": {
+        "line-color": "#A88B5A",
+        "line-opacity": 0.8,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 13, 1.1, 15, 1.5, 17, 2]
+      }
+    },
+    {
+      "id": "waterway",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "waterway",
+      "paint": {
+        "line-color": "#B7D6E6",
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13,
+          ["match", ["get", "class"], "river", 3, 0.8],
+          17,
+          ["match", ["get", "class"], "river", 14, 2]
+        ]
+      }
+    },
+    {
+      "id": "building",
+      "type": "fill",
+      "source": "base_v1.0.0",
+      "source-layer": "building",
+      "minzoom": 13.5,
+      "paint": {
+        "fill-color": "#E5E3DB",
+        "fill-outline-color": "#D4D0C4"
+      }
+    },
+    {
+      "id": "road-casing",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "transportation",
+      "filter": [
+        "match",
+        ["get", "class"],
+        ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service"],
+        true,
+        false
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#DED9CC",
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13,
+          [
+            "match",
+            ["get", "class"],
+            ["primary", "secondary", "trunk", "motorway"],
+            3.9600000000000004,
+            1.8
+          ],
+          18,
+          ["match", ["get", "class"], ["primary", "secondary", "trunk", "motorway"], 19.8, 9]
+        ]
+      }
+    },
+    {
+      "id": "road",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "transportation",
+      "filter": [
+        "match",
+        ["get", "class"],
+        ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service"],
+        true,
+        false
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#FFFFFF",
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          13,
+          ["match", ["get", "class"], ["primary", "secondary", "trunk", "motorway"], 2.2, 1],
+          18,
+          [
+            "match",
+            ["get", "class"],
+            ["primary", "secondary", "trunk", "motorway"],
+            15.400000000000002,
+            7
+          ]
+        ]
+      }
+    },
+    {
+      "id": "path",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "transportation",
+      "minzoom": 15,
+      "filter": ["match", ["get", "class"], ["path", "track", "footway"], true, false],
+      "paint": {
+        "line-color": "#C3BBA8",
+        "line-width": 1,
+        "line-dasharray": [2, 2]
+      }
+    },
+    {
+      "id": "rail",
+      "type": "line",
+      "source": "base_v1.0.0",
+      "source-layer": "transportation",
+      "filter": ["==", ["get", "class"], "rail"],
+      "paint": {
+        "line-color": "#998F7E",
+        "line-width": 1.6,
+        "line-dasharray": [3, 2]
+      }
+    },
+    {
+      "id": "contour-label",
+      "type": "symbol",
+      "source": "base_v1.0.0",
+      "source-layer": "contour_line_pt",
+      "minzoom": 13,
+      "filter": [
+        "all",
+        ["!", ["has", "lake_depth"]],
+        ["==", ["%", ["to-number", ["get", "ele"], 0], 100], 0]
+      ],
+      "layout": {
+        "text-field": ["to-string", ["get", "ele"]],
+        "text-font": ["Frutiger Neue Condensed Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 13, 10.5, 16, 12.5],
+        "text-padding": 4
+      },
+      "paint": {
+        "text-color": "#7A633C",
+        "text-halo-color": "#F6F7F2",
+        "text-halo-width": 1.8
+      }
+    },
+    {
+      "id": "road-name",
+      "type": "symbol",
+      "source": "base_v1.0.0",
+      "source-layer": "transportation_name",
+      "minzoom": 13.0,
+      "layout": {
+        "text-font": ["Frutiger Neue Condensed Regular"],
+        "text-size": [
+          "interpolate",
+          ["exponential", 1.5],
+          ["zoom"],
+          14,
+          [
+            "match",
+            ["get", "class"],
+            ["motorway", "trunk", "motorway_construction", "trunk_construction"],
+            11.5,
+            10.5
+          ],
+          18,
+          [
+            "match",
+            ["get", "class"],
+            ["motorway", "trunk", "motorway_construction", "trunk_construction"],
+            18,
+            16
+          ]
+        ],
+        "text-field": ["get", "name:latin"],
+        "visibility": "none",
+        "text-anchor": "center",
+        "text-offset": [0, 0],
+        "text-padding": 0.01,
+        "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 15, 200, 18, 800],
+        "symbol-z-order": "auto",
+        "text-max-angle": 60,
+        "text-transform": "none",
+        "symbol-placement": "line",
+        "text-keep-upright": true,
+        "symbol-avoid-edges": true,
+        "text-letter-spacing": 0.05,
+        "text-pitch-alignment": "map",
+        "text-rotation-alignment": "map"
+      },
+      "paint": {
+        "text-color": "#6B6352",
+        "text-halo-color": "#F6F7F2",
+        "text-halo-width": 1.5
+      },
+      "filter": ["all", ["!=", "class", "via_ferrata"], ["==", "$type", "LineString"]]
+    },
+    {
+      "id": "place-name",
+      "type": "symbol",
+      "source": "base_v1.0.0",
+      "source-layer": "place",
+      "minzoom": 6.0,
+      "maxzoom": 17.0,
+      "layout": {
+        "icon-size": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          7,
+          ["match", ["get", "class"], "town", 0.4, 0.35],
+          14,
+          ["match", ["get", "class"], "town", 0.7, 0.65]
+        ],
+        "text-font": ["Frutiger Neue Condensed Medium"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 12, 12, 16, 16],
+        "text-field": ["get", "name:latin"],
+        "visibility": "visible",
+        "text-offset": [0, 0],
+        "text-justify": "auto",
+        "text-padding": 2,
+        "icon-optional": false,
+        "text-optional": false,
+        "symbol-z-order": ["literal", "auto"],
+        "text-max-width": 8,
+        "text-transform": "uppercase",
+        "symbol-sort-key": ["to-number", ["get", "rank"]],
+        "text-radial-offset": 0.2,
+        "text-letter-spacing": 0.12,
+        "text-variable-anchor": [
+          "literal",
+          ["bottom-left", "top-left", "bottom-right", "top-right", "left", "right", "bottom", "top"]
+        ]
+      },
+      "paint": {
+        "text-color": "#5D6F63",
+        "text-halo-color": "#F6F7F2",
+        "text-halo-width": 2
+      },
+      "filter": ["in", "class", "town", "village"]
+    }
+  ]
+}

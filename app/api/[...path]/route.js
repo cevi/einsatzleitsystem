@@ -1,0 +1,66 @@
+import { createSession, devLogin, readSession, same } from '../../../lib/auth.js';
+import * as einsatz from '../../../lib/einsatz.js';
+import { Fehler, pflicht } from '../../../lib/fehler.js';
+import * as medizin from '../../../lib/medizin.js';
+
+export const dynamic = 'force-dynamic';
+
+const session = (req) => readSession(req.cookies.get('els')?.value);
+
+/** Jeder Aufruf nennt genau eine Rolle, die ihn darf. */
+function verlange(req, rolle) {
+  const s = session(req);
+  if (!s) throw new Fehler(401, 'Nicht angemeldet');
+  if (s.rolle !== rolle) throw new Fehler(403, 'Keine Berechtigung');
+  return s;
+}
+
+async function handle(req, ctx) {
+  try {
+    const [bereich, name, id] = (await ctx.params).path;
+    const post = req.method === 'POST';
+    let body = {};
+    if (post) {
+      // erzwingt bei fremden Webseiten einen Preflight, den wir nicht beantworten
+      if (!req.headers.get('content-type')?.startsWith('application/json')) throw new Fehler(415, 'JSON erwartet');
+      body = await req.json().catch(() => { throw new Fehler(400, 'Ungültiges JSON'); });
+    }
+
+    if (bereich === 'me') { const s = session(req); return Response.json(s ?? { devLogin: devLogin() }); }
+    if (bereich === 'login' && post) {
+      if (!devLogin()) throw new Fehler(404, 'Nicht verfügbar');
+      if (!['ez', 'nfz'].includes(body.rolle)) throw new Fehler(400, 'Unbekannte Rolle');
+      const token = createSession(pflicht(body.name), body.rolle);
+      return Response.json({}, { headers: { 'set-cookie': `els=${token}; Path=/; HttpOnly; SameSite=Strict` } });
+    }
+    if (bereich === 'logout' && post) return Response.json({}, { headers: { 'set-cookie': 'els=; Path=/; Max-Age=0' } });
+
+    if (bereich === 'v1' && name === 'notrufe' && post) {
+      const token = process.env.NOTRUF_API_TOKEN ?? (process.env.NODE_ENV === 'production' ? '' : 'dev-token');
+      if (!token || !same(req.headers.get('authorization') ?? '', `Bearer ${token}`)) throw new Fehler(401, 'Token ungültig');
+      return Response.json(await einsatz.notrufEmpfangen(body));
+    }
+
+    if (bereich === 'ez') {
+      const s = verlange(req, 'ez');
+      if (!post && name === 'lage') return Response.json(await einsatz.lage());
+      if (post && Object.hasOwn(einsatz.aktionen, name)) return Response.json((await einsatz.aktionen[name](s.name, body)) ?? {});
+    }
+    if (bereich === 'nfz') {
+      const s = verlange(req, 'nfz');
+      if (!post && name === 'uebersicht') return Response.json(await medizin.uebersicht());
+      if (!post && name === 'akte') return Response.json(await medizin.akte(s.name, id));
+      if (post && Object.hasOwn(medizin.aktionen, name)) return Response.json((await medizin.aktionen[name](s.name, body)) ?? {});
+    }
+    throw new Fehler(404, 'Nicht gefunden');
+  } catch (error) {
+    if (error instanceof Fehler) return Response.json({ fehler: error.message }, { status: error.status });
+    // Verletzte Datenbankregeln (z.B. unbekannte Art) sind Eingabefehler; Inhalte nicht loggen
+    if (['23502', '23503', '23505', '23514', '22P02'].includes(error.code)) return Response.json({ fehler: 'Ungültige Eingabe' }, { status: 400 });
+    console.error('API-Fehler', error.code ?? error.name);
+    return Response.json({ fehler: 'Interner Fehler' }, { status: 500 });
+  }
+}
+
+export const GET = handle;
+export const POST = handle;

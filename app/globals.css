@@ -1,0 +1,27 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #f2f3f5; color: #1c1e21; }
+header { display: flex; justify-content: space-between; padding: 8px 16px; background: #1f2a37; color: #fff; }
+main { display: grid; grid-template-columns: 300px 1fr 300px; gap: 12px; padding: 12px; }
+main.zwei { grid-template-columns: 340px 1fr; }
+@media (max-width: 900px) { main, main.zwei { grid-template-columns: 1fr; } }
+section { background: #fff; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+h2 { font-size: 13px; text-transform: uppercase; color: #667; margin: 0 0 8px; }
+.karte { border: 1px solid #dde; border-left: 5px solid #99a; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
+.karte.wahl { outline: 2px solid #1d6fd8; }
+.klick { cursor: pointer; }
+.notruf, .p1, .rot { border-left-color: #d22; } .p2, .gelb { border-left-color: #e8a000; } .p3, .gruen { border-left-color: #2a9d4b; }
+.zu { opacity: .55; }
+input, select, textarea, button { font: inherit; padding: 6px 8px; border: 1px solid #bbc; border-radius: 5px; }
+textarea { width: 100%; }
+button { background: #fff; cursor: pointer; } button.haupt { background: #1d6fd8; border-color: #1d6fd8; color: #fff; }
+form, .zeile { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+.log { border-bottom: 1px solid #eee; padding: 4px 0; } .log.auto { color: #667; }
+.log time { font-variant-numeric: tabular-nums; margin-right: 8px; }
+.fehler { background: #fde8e8; color: #900; padding: 8px 16px; }
+.kartenfenster { display: flex; flex-direction: column; height: 100vh; }
+.leiste { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; background: #fff; }
+.flaeche { flex: 1; min-height: 0; }
+.pin { border: 3px solid #99a; border-radius: 12px; font-size: 12px; font-weight: 600; box-shadow: 0 1px 4px #0006; padding: 2px 8px; }
+.pin.p1 { border-color: #d22; } .pin.p2 { border-color: #e8a000; } .pin.p3 { border-color: #2a9d4b; }
+.pin.notruf { border-color: #d22; background: #d22; color: #fff; }
+.pin.wahl { outline: 3px solid #1d6fd8; }
