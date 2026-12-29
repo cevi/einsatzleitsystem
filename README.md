@@ -1,5 +1,7 @@
 # conveniat27 Einsatzleitsystem (Prototyp)
 
+Code Repository for Emergency Dispatching for the Swiss National YMCA/YWCA Camp conveniat27.
+
 Nur mit erfundenen Testdaten verwenden.
 
 ## Starten
