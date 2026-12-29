@@ -226,7 +226,7 @@ ok([(await call('nfz/uebersicht', { cookie: leitung })).status, (await call('adm
 const nfzTue = async (aktion, body, cookie = nfz) => { const r = await call(`nfz/${aktion}`, { cookie, body }); return r.status === 200 ? 200 : [r.status, r.data.fehler]; };
 const saal = async () => (await call('nfz/uebersicht', { cookie: nfz })).data;
 const typId = (await stamm()).raumtypen.find((t) => t.name === 'Behandlung').id;
-ok([await verwalte('raumSpeichern', { name: 'Beh 1', typId }), await verwalte('raumSpeichern', { name: 'Beh 2', typId }), await verwalte('raumSpeichern', { name: 'Beh 1', typId }), await verwalte('raumSpeichern', { name: 'X', typId }, nfz)],
+ok([await verwalte('raumSpeichern', { name: 'Beh 1', typId, plaetze: 1 }), await verwalte('raumSpeichern', { name: 'Beh 2', typId, plaetze: 1 }), await verwalte('raumSpeichern', { name: 'Beh 1', typId, plaetze: 1 }), await verwalte('raumSpeichern', { name: 'X', typId, plaetze: 1 }, nfz)],
   [200, 200, 409, 403], 'Räume angelegt, Doppel und andere Rollen abgelehnt');
 const [beh1, beh2] = (await saal()).raeume;
 const raum = async (id) => (await saal()).raeume.find((r) => r.id === id).status;
@@ -238,7 +238,7 @@ const q2 = (await call('nfz/patientNeu', { cookie: nfz, body: { name: 'Zweite Pe
 ok(await nfzTue('verlegen', { patientId: q2, raumId: beh1.id }), [409, 'Beh 1 ist nicht frei (Belegt)'], 'Belegter Raum nimmt niemanden auf');
 ok((await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei }))[0], 409, 'Belegter Raum lässt sich nicht von Hand freigeben');
 ok((await nfzTue('raumstatus', { raumId: beh2.id, statusId: rs.Belegt }))[0], 409, 'Leerer Raum lässt sich nicht von Hand belegen');
-ok([await verwalte('raumLoeschen', { id: beh1.id }), await verwalte('raumtypLoeschen', { id: typId }), await verwalte('raumstatusLoeschen', { id: rs.Frei })], [409, 409, 409], 'Belegter Raum, verwendeter Typ und Status sind nicht löschbar');
+ok([await verwalte('raumLoeschen', { id: beh1.id }), await verwalte('raumtypLoeschen', { id: typId, plaetze: 1 }), await verwalte('raumstatusLoeschen', { id: rs.Frei })], [409, 409, 409], 'Belegter Raum, verwendeter Typ und Status sind nicht löschbar');
 ok([await nfzTue('verlegen', { patientId: p, raumId: beh2.id }), await raum(beh1.id), await raum(beh2.id)], [200, 'Desinfizierung', 'Belegt'], 'Verlegen setzt beide Räume');
 ok((await nfzTue('verlegen', { patientId: q2, raumId: beh1.id }))[0], 409, 'Raum in Desinfizierung nimmt niemanden auf');
 ok([await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei }), await raum(beh1.id)], [200, 'Frei'], 'Raum von Hand freigegeben');
@@ -253,10 +253,10 @@ await nfzTue('verlegen', { patientId: p, raumId: beh1.id });
 await nfzTue('sichtung', { patientId: p, sichtung: 'rot' });
 ok([await nfzTue('entlassen', { patientId: p, text: 'Entlassen nach Hause' }), await raum(beh1.id), (await kranker(p)).raum_id], [200, 'Frei', null], 'Entlassung gibt den Raum ab');
 
-// Raumtyp mit mehreren Plätzen
+// Raum mit mehreren Plätzen
 const kurz = (await stamm()).raumtypen.find((t) => t.name === 'Kurzbehandlung');
-ok([kurz.plaetze, await verwalte('raumtypSpeichern', { ...kurz, plaetze: 0 }), await verwalte('raumtypSpeichern', { ...kurz, plaetze: 2 })], [4, 400, 200], 'Plätze pro Raumtyp einstellbar');
-await verwalte('raumSpeichern', { name: 'Kurz 1', typId: kurz.id });
+const kurzRaum = (plaetze, id) => verwalte('raumSpeichern', { id, name: 'Kurz 1', typId: kurz.id, plaetze });
+ok([await kurzRaum(0), await kurzRaum(2), (await saal()).raeume.find((r) => r.name === 'Kurz 1').plaetze], [400, 200, 2], 'Plätze pro Raum einstellbar');
 const k1 = (await saal()).raeume.find((r) => r.name === 'Kurz 1').id;
 const kleine = [];
 for (const name of ['K1', 'K2', 'K3']) kleine.push((await call('nfz/patientNeu', { cookie: nfz, body: { name, anliegen: 'Pflaster' } })).data.id);
@@ -265,12 +265,13 @@ ok([(await nfzTue('raumstatus', { raumId: k1, statusId: rs.Desinfizierung }))[0]
 const andrang = await Promise.all(kleine.slice(1).map((id) => nfzTue('verlegen', { patientId: id, raumId: k1 })));
 ok([andrang.filter((x) => x === 200).length, await raum(k1)], [1, 'Belegt'], 'Letzter Platz geht nur an eine Person, dann ist der Raum belegt');
 ok((await nfzTue('raumstatus', { raumId: k1, statusId: rs.Frei }))[0], 409, 'Voller Raum lässt sich nicht von Hand freigeben');
+ok([await kurzRaum(1, k1), await raum(k1)], [409, 'Belegt'], 'Plätze nicht unter die Anzahl Patienten senkbar');
+ok([await kurzRaum(3, k1), await raum(k1), await kurzRaum(2, k1), await raum(k1)], [200, 'Frei', 200, 'Belegt'], 'Status folgt der geänderten Anzahl Plätze');
 await nfzTue('entlassen', { patientId: kleine[0], text: 'Pflaster' });
 ok(await raum(k1), 'Frei', 'Nach einer Entlassung ist wieder ein Platz frei');
 ok([await nfzTue('raumstatus', { raumId: k1, statusId: rs.Belegt }), (await nfzTue('verlegen', { patientId: q2, raumId: k1 }))[0]], [200, 409], 'Von Hand auf Belegt gesetzt nimmt der Raum niemanden mehr auf');
 for (const id of kleine.slice(1)) await nfzTue('entlassen', { patientId: id, text: 'Pflaster' });
 ok([await raum(k1), await verwalte('raumLoeschen', { id: k1 })], ['Frei', 200], 'Leerer Raum mit mehreren Plätzen ist frei und löschbar');
-await verwalte('raumtypSpeichern', kurz);
 
 // Akte wieder öffnen
 ok((await nfzTue('eintrag', { patientId: p, art: 'befund', text: 'x' }))[0], 409, 'Geschlossene Akte nimmt keine Einträge an');

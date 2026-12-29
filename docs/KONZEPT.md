@@ -39,7 +39,7 @@ Stichwörter sind Vorschläge für die Einsatzmaske. Ein bekanntes Stichwort set
 ## Notfallzentrum
 Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), Behandlungsplätze und die Akte daneben.
 - **Ersteinschätzung:** Gesundheitsangabe. Sie steht im Behandlungsprotokoll; im Einsatzjournal steht nur, dass es eine gibt.
-- **Räume:** Der Raumtyp legt die Anzahl Plätze fest. Name, Typ, Icon, Status und Farbe sind im Admin-Bereich einstellbar, das Verhalten hängt an der Kategorie (frei, belegt, gesperrt).
+- **Räume:** Die Anzahl Plätze gehört zum einzelnen Raum und lässt sich nicht unter die Anzahl anwesender Patienten senken. Name, Typ, Icon, Status und Farbe sind im Admin-Bereich einstellbar, das Verhalten hängt an der Kategorie (frei, belegt, gesperrt).
 - **Automatische Status:** Beim Zuordnen «Belegt», nach Entlassung oder Verlegung «Desinfizierung». Beides ist im Admin-Bereich einstellbar.
 - **Mehrere Plätze** (z.B. Kurzbehandlung): Der Raum bleibt «Frei», bis der letzte Platz vergeben ist, und wird danach wieder «Frei» statt «Desinfizierung». Von Hand auf «Belegt» gesetzt nimmt er niemanden mehr auf, bis jemand geht.
 - **Akten:** Pro Armband gibt es eine Akte mit beliebig vielen Besuchen (`medizin.aufnahme`). Beim Wiederöffnen beginnt die Sichtung neu. Lesen geht auch bei geschlossenen Akten, jedes Öffnen wird festgehalten.
