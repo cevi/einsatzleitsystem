@@ -317,7 +317,8 @@ function Entlassungsgruende({ d, tue }) {
 
 function Rollen({ d, tue }) {
   return <>
-    <div className="hinweis"><b>Noch ohne Wirkung:</b> Die Zuordnung greift erst, wenn der Login über die Cevi.DB eingebaut ist. Bis dahin wählt man die Rolle beim Anmelden frei.</div>
+    <div className="hinweis">Eine Änderung gilt ab der nächsten Anmeldung. Wer bereits angemeldet ist, behält seine Rolle bis zum Abmelden, höchstens 12 Stunden.
+      Die Gruppen in <code>CEVIDB_GROUP_ADMIN</code> auf dem Server erhalten immer die Administration, auch ohne Eintrag hier.</div>
     <p>Wer in der Cevi.DB einer dieser Gruppen angehört, erhält die Rolle im Einsatzleitsystem. Die Gruppen-ID steht in der Adresse der Gruppe, zum Beispiel db.cevi.ch/groups/<b>1234</b>.
       Mit einer Cevi.DB-Rolle (z.B. «Mitglied») gilt die Zuordnung nur für Personen mit genau dieser Rolle in der Gruppe, sonst für alle.</p>
     {Object.entries(ROLLEN).map(([rolle, name]) => <div key={rolle} className="block"><h3>{name}</h3>
