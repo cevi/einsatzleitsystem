@@ -9,6 +9,7 @@ const SEITEN = {
   haupt: dynamic(() => import('../../page.js'), { ssr: false }),
   karte: dynamic(() => import('../../karte/page.js'), { ssr: false }),
   foto: dynamic(() => import('../../foto/page.js'), { ssr: false }),
+  uebergabe: dynamic(() => import('../../uebergabe/page.js'), { ssr: false }),
 };
 
 /** Ein Film: die echte Seite mit einem Beispiel-Server im Browser. Vom echten Server liest sie nichts und schreibt auch nichts. */

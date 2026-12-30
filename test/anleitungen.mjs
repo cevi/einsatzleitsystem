@@ -5,6 +5,7 @@ import ARZNEIMITTEL from '../app/anleitung/arzneimittel.json' with { type: 'json
 import { beispielserver } from '../app/anleitung/beispiel.js';
 import { ANLEITUNGEN, AUSGANGSLAGE, FILME, THEMEN } from '../lib/anleitungen.js';
 import { speichere } from '../lib/arzneimittel.js';
+import { feldzeit } from '../lib/zeit.js';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 async function call(pfad, { cookie, body, token } = {}) {
@@ -34,6 +35,7 @@ const beide = async (pfad, body) => {
   let hier; try { hier = beispiel.antworte(pfad, body && structuredClone(body)); } catch (e) { hier = { fehler: e.message }; }
   return [res.data, JSON.parse(JSON.stringify(hier))];
 };
+const vor = (min) => feldzeit(Date.now() - min * 60_000), PDF = `data:application/pdf;base64,${Buffer.from('%PDF-1.4').toString('base64')}`;
 const befehle = [...[...AUSGANGSLAGE, ...FILME.flatMap((t) => t.film.vorher ?? [])].filter(([was]) => was !== 'zeit'),
   ['v1/notrufe', { externalId: 'b1', fallnummer: 'F-1', name: 'Beat', telefon: '079', text: 'Hilfe', lat: 46.5, lng: 8.3, genauigkeit: 12 }],
   ['ez/einsatzNeu', { felder: { 1: 'Sturz', 2: '1', 3: 'Auftrag', 4: 'Kirche', 5: '1' }, einheiten: [1], notrufId: 1 }],
@@ -49,12 +51,18 @@ const befehle = [...[...AUSGANGSLAGE, ...FILME.flatMap((t) => t.film.vorher ?? [
   ['nfz/lagerNeu', { arzneimittelId: '58941-1' }], ['nfz/lagerNeu', { name: 'Traubenzucker', wirkstoff: '', staerke: '5 g' }], ['nfz/lagerNeu', { arzneimittelId: '58941-1' }], ['nfz/lagerSpeichern', { id: 6, staerke: '10 mg', bemerkung: 'Schrank 2', vorraetig: 'on' }], ['nfz/lagerSpeichern', { id: 2, staerke: '', bemerkung: '' }],
   ['nfz/eintrag', { patientId: 5, art: 'medikament', lagerId: 6, menge: '1', einheit: 'Tablette', weg: 'oral', text: 'nach dem Essen' }], ['nfz/eintrag', { patientId: 5, art: 'medikament', arzneimittelId: '53571-1', menge: '2,5', einheit: 'ml', weg: 'intravenös', text: '' }],
   ['nfz/eintrag', { patientId: 5, art: 'medikament', lagerId: 6, menge: 'x', einheit: 'Tablette', weg: 'oral' }], ['nfz/eintrag', { patientId: 5, art: 'medikament', text: 'Tee' }], ['nfz/lagerEntfernen', { id: 7 }],
+  ['nfz/eintrag', { patientId: 5, art: 'massnahme', text: 'Früher', zeitpunkt: vor(30) }], ['nfz/eintrag', { patientId: 5, art: 'massnahme', text: 'Später', zeitpunkt: vor(-30) }], ['nfz/dokument', { patientId: 5, text: 'Bericht', datei: PDF, zeitpunkt: vor(10) }],
+  ['nfz/sampler', { patientId: 5, antworten: { S: 'Husten', A: '', M: 'keine' } }], ['nfz/sampler', { patientId: 5, antworten: { S: '', A: 'Penicillin', M: 'keine' }, zeitpunkt: vor(5) }], ['nfz/sampler', { patientId: 5, antworten: { M: 'keine' } }],
+  ['nfz/sauerstoffNeu', { patientId: 5, art: 'Nasenbrille', liter: '2,5', beginn: vor(40), ende: vor(20) }], ['nfz/sauerstoffNeu', { patientId: 5, art: 'Vernebler', liter: '6' }], ['nfz/sauerstoffNeu', { patientId: 5, art: 'Maske mit Reservoir', liter: '10', beginn: vor(15) }], ['nfz/sauerstoffNeu', { patientId: 5, art: 'Zelt', liter: '1' }],
+  ['nfz/sauerstoffAendern', { patientId: 5, id: 3, version: 1, art: 'Maske ohne Reservoir', liter: '6', beginn: vor(16), zeitpunkt: vor(8) }], ['nfz/sauerstoffAendern', { patientId: 5, id: 3, version: 1, art: 'Vernebler', liter: '6', beginn: vor(16) }], ['nfz/sauerstoffBeenden', { patientId: 5, id: 2 }], ['nfz/sauerstoffBeenden', { patientId: 5, id: 2 }],
+  ['nfz/infusionNeu', { patientId: 5, zugang: 'i.v.', ort: 'Hand', seite: 'links', loesung: 'nichts', beginn: vor(30) }], ['nfz/infusionNeu', { patientId: 5, zugang: 'i.o.', ort: 'Sonstiges', ort_text: 'Brustbein', loesung: 'NaCl 0.9%' }], ['nfz/infusionNeu', { patientId: 5, zugang: 'i.v.', ort: 'Hand', loesung: 'nichts' }],
+  ['nfz/infusionAendern', { patientId: 5, id: 2, version: 1, zugang: 'i.v.', ort: 'Unterarm', seite: 'rechts', loesung: 'Ringerfundin', beginn: vor(30), ende: vor(3), zeitpunkt: vor(20) }], ['nfz/allergien', { patientId: 5, allergien: 'keine' }], ['nfz/uebergabeprotokoll', { patientId: 5, an: 'Rettung', ziel: 'Spital', text: '' }],
   ['nfz/entlassen', { patientId: 5, grundId: 2, text: 'Kontrolle' }], ['nfz/grundKorrigieren', { patientId: 5, grundId: 1, begruendung: 'Vertippt' }], ['nfz/patientNeu', { uid: '04C0A100000009', neuerFall: true, anliegen: 'Husten' }],
   ['admin/stichwortSpeichern', { name: 'Vermisst', artId: 2, prio: 1 }], ['admin/sichtungsstufeSpeichern', { id: 4, name: 'Normal', farbe: '#112233', wartezeit: '60', reevaluation: '', beschreibung: 'x' }], ['admin/wartezeitWarnungSpeichern', { prozent: '70' }], ['admin/feldOrdnen', { ids: [1, 4, 2, 3, 5, 6, 7] }], ['admin/raumSpeichern', { name: 'Liegezelt', typId: 4, plaetze: 4 }],
 ];
 // Zeiten, Verfasser und Listenreihenfolge duerfen abweichen, sonst nichts, was die Filme zeigen
 const gleich = (wert) => (Array.isArray(wert) ? wert.map(gleich).sort((a, b) => (a?.id ?? 0) - (b?.id ?? 0))
-  : wert && typeof wert === 'object' ? Object.fromEntries(Object.entries(wert).filter(([k, v]) => v !== null && !['jetzt', 'zeit', 'geprueft', 'geaendert', 'geaendert_von', 'autor', 'eingang', 'eroeffnet', 'seit', 'entlassen', 'zuletzt'].includes(k)).map(([k, v]) => [k, k === 'geschlossen' ? Boolean(v) : gleich(v)]).sort(([a], [b]) => a.localeCompare(b))) : wert);
+  : wert && typeof wert === 'object' ? Object.fromEntries(Object.entries(wert).filter(([k, v]) => v !== null && !['jetzt', 'zeit', 'geprueft', 'geaendert', 'geaendert_von', 'autor', 'eingang', 'eroeffnet', 'seit', 'entlassen', 'zuletzt', 'beginn'].includes(k)).map(([k, v]) => [k, ['geschlossen', 'ende'].includes(k) ? Boolean(v) : gleich(v)]).sort(([a], [b]) => a.localeCompare(b))) : wert);
 // Felder, die nur das Beispiel kennt, sieht die Oberflaeche nie
 const ohneMehr = (film, echt) => (Array.isArray(film) && Array.isArray(echt) ? film.map((f, i) => ohneMehr(f, echt.find((e) => e?.id && e.id === f?.id) ?? echt[i]))
   : film && echt && typeof film === 'object' && typeof echt === 'object' ? Object.fromEntries(Object.entries(film).filter(([k]) => k in echt).map(([k, v]) => [k, ohneMehr(v, echt[k])])) : film);

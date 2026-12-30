@@ -37,4 +37,4 @@ export function useDaten(pfad, takt = 3000) {
   return [daten, tue, meldung, laden];
 }
 
-export const uhr = (t) => new Date(t).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+export { uhr } from '../lib/zeit.js';
