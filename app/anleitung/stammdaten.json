@@ -1,0 +1,73 @@
+{
+"typen": [
+  {"id":3,"name":"Feuerwehr","icon":"flame"},
+  {"id":1,"name":"Sanität","icon":"ambulance"},
+  {"id":2,"name":"Security","icon":"shield-user"}],
+"status": [
+  {"id":1,"nummer":1,"name":"Einsatzbereit Funk","farbe":"#2a9d4b","kategorie":"bereit","position":1},
+  {"id":2,"nummer":2,"name":"Einsatzbereit NFZ","farbe":"#16869c","kategorie":"bereit","position":2},
+  {"id":3,"nummer":3,"name":"Unterwegs zu Einsatz","farbe":"#e8a000","kategorie":"im_einsatz","position":3},
+  {"id":4,"nummer":4,"name":"An Einsatzstelle","farbe":"#d9480f","kategorie":"im_einsatz","position":4},
+  {"id":5,"nummer":6,"name":"Nicht einsatzbereit","farbe":"#7a808a","kategorie":"nicht_bereit","position":6}],
+"arten": [
+  {"id":1,"name":"Sanität","icon":"heart-pulse","farbe":"#d03b3b","aktiv":true,"position":1},
+  {"id":2,"name":"Security","icon":"shield","farbe":"#2f74d0","aktiv":true,"position":2},
+  {"id":3,"name":"Feuerwehr","icon":"flame","farbe":"#e0701a","aktiv":true,"position":3},
+  {"id":4,"name":"Allg. Hilfe","icon":"life-buoy","farbe":"#5f8a70","aktiv":true,"position":4}],
+"abschlussarten": [
+  {"id":1,"name":"Auftrag erledigt","aktiv":true,"position":1},
+  {"id":2,"name":"Intern abgegeben","aktiv":true,"position":2},
+  {"id":3,"name":"An Extern abgegeben","aktiv":true,"position":3},
+  {"id":4,"name":"Abgebrochen","aktiv":true,"position":4},
+  {"id":5,"name":"Fehlalarm","aktiv":true,"position":5}],
+"stichwoerter": [
+  {"id":3,"name":"Brand auf dem Lagergelände","art_id":3,"prio":null},
+  {"id":5,"name":"Ereignis am Wasser","art_id":null,"prio":null},
+  {"id":1,"name":"Medizinischer Notfall","art_id":1,"prio":null},
+  {"id":4,"name":"Psychosoziale Belastung","art_id":null,"prio":null},
+  {"id":2,"name":"Sicherheitsereignis","art_id":2,"prio":null}],
+"felder": [
+  {"id":1,"schluessel":"stichwort","bezeichnung":"Einsatzstichwort","typ":"text","optionen":[],"pflicht":true,"aktiv":true,"position":1},
+  {"id":2,"schluessel":"art","bezeichnung":"Art des Notfalls","typ":"auswahl","optionen":[],"pflicht":true,"aktiv":true,"position":2},
+  {"id":3,"schluessel":"auftrag","bezeichnung":"Beschreibung / Einsatzauftrag","typ":"mehrzeilig","optionen":[],"pflicht":false,"aktiv":true,"position":3},
+  {"id":4,"schluessel":"ort","bezeichnung":"Wo ist der Notfall?","typ":"text","optionen":[],"pflicht":false,"aktiv":true,"position":4},
+  {"id":5,"schluessel":"prio","bezeichnung":"Priorität","typ":"auswahl","optionen":[],"pflicht":false,"aktiv":true,"position":5},
+  {"id":6,"schluessel":"melder","bezeichnung":"Wer meldet den Notfall?","typ":"text","optionen":[],"pflicht":false,"aktiv":true,"position":6},
+  {"id":7,"schluessel":"kontakt","bezeichnung":"Telefon / Funk der meldenden Person","typ":"text","optionen":[],"pflicht":false,"aktiv":true,"position":7}],
+"raumtypen": [
+  {"id":1,"name":"Behandlung","icon":"bed"},
+  {"id":3,"name":"Besprechung","icon":"messages-square"},
+  {"id":2,"name":"Intensiv","icon":"heart-pulse"},
+  {"id":4,"name":"Kurzbehandlung","icon":"bandage"}],
+"raumstatus": [
+  {"id":1,"name":"Frei","farbe":"#2a9d4b","kategorie":"frei","position":1},
+  {"id":2,"name":"Belegt","farbe":"#d03b3b","kategorie":"belegt","position":2},
+  {"id":3,"name":"Desinfizierung","farbe":"#e8a000","kategorie":"gesperrt","position":3},
+  {"id":4,"name":"Nicht verfügbar","farbe":"#7a808a","kategorie":"gesperrt","position":4}],
+"raumeinstellung": {"status_belegung":2,"status_verlassen":3,"auslastung_gelb":70,"auslastung_rot":90,"wartezeit_warnung":80},
+"entlassungsgruende": [
+  {"id":1,"name":"Behandelt / entlassen","icon":"heart","aktiv":true,"position":1},
+  {"id":2,"name":"In Begleitung entlassen","icon":"users","aktiv":true,"position":2},
+  {"id":3,"name":"Vorsorglich","icon":"shield-user","aktiv":true,"position":3},
+  {"id":4,"name":"Gegen medizinischen Rat entlassen","icon":"thumbs-down","aktiv":true,"position":4},
+  {"id":5,"name":"Verschwunden","icon":"circle-question-mark","aktiv":true,"position":5},
+  {"id":6,"name":"Intern abgegeben","icon":"handshake","aktiv":true,"position":6},
+  {"id":7,"name":"An Rettungsdienst abgegeben","icon":"ambulance","aktiv":true,"position":7},
+  {"id":8,"name":"An externe Behandlung verwiesen","icon":"house-plus","aktiv":true,"position":8},
+  {"id":9,"name":"Verstorben","icon":"flower-2","aktiv":true,"position":9},
+  {"id":10,"name":"Irrtümlich erfasst","icon":"file-x","aktiv":true,"position":10}],
+"sichtungsstufen": [
+  {"id":1,"name":"Sofort","farbe":"#c62828","wartezeit":0,"reevaluation":null,"beschreibung":"Akute Lebensgefahr, z.B. Reanimation, schweres Trauma, akuter Herzinfarkt"},
+  {"id":2,"name":"Sehr dringend","farbe":"#e8710a","wartezeit":10,"reevaluation":10,"beschreibung":"Schwerwiegende Zustände, z.B. ausgeprägte Atemnot"},
+  {"id":3,"name":"Dringend","farbe":"#f2c200","wartezeit":30,"reevaluation":30,"beschreibung":"Dringende Abklärung, z.B. starke akute Schmerzen"},
+  {"id":4,"name":"Normal","farbe":"#1e7e3b","wartezeit":90,"reevaluation":90,"beschreibung":"Eher leichte oder aufschiebbare Beschwerden, z.B. kleine Schnittwunde"},
+  {"id":5,"name":"Nicht dringend","farbe":"#1d5fb8","wartezeit":120,"reevaluation":120,"beschreibung":"Chronische oder subakute Beschwerden, oft auch hausärztlich möglich"}],
+"vitalfelder": [
+  {"id":1,"name":"Blutdruck","typ":"blutdruck","einheit":"mmHg","min":0,"max":300,"aktiv":true,"position":1},
+  {"id":2,"name":"Atemfrequenz","typ":"zahl","einheit":"/min","min":0,"max":100,"aktiv":true,"position":2},
+  {"id":3,"name":"Temperatur","typ":"zahl","einheit":"°C","min":15,"max":45,"aktiv":true,"position":3},
+  {"id":4,"name":"Herzfrequenz","typ":"zahl","einheit":"/min","min":0,"max":300,"aktiv":true,"position":4},
+  {"id":5,"name":"Sauerstoffsättigung","typ":"zahl","einheit":"%","min":0,"max":100,"aktiv":true,"position":5},
+  {"id":6,"name":"Bemerkung","typ":"text","einheit":"","min":null,"max":null,"aktiv":true,"position":6}],
+"einstellung": {"status_disposition":3,"status_abschluss":1}
+}

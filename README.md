@@ -13,7 +13,7 @@ Die Daten bleiben nach `docker compose down` erhalten, `docker compose down -v` 
 Änderungen an der Datenbank kommen als neue Datei nach `db/migrationen`. Der Dienst `migration` wendet sie beim Start genau einmal an; `db/schema.sql` bleibt unverändert.
 
 ## Administration
-Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, Räume, Auslastung, Vitalwerte und Entlassungsgründe des Notfallzentrums, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
+Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, Räume, Auslastung, Sichtungsstufen, Vitalwerte und Entlassungsgründe des Notfallzentrums, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
 Unter «Daten löschen» lassen sich nach einer Übung alle Einsatz- und Patientendaten oder sämtliche Daten entfernen.
 Neue Seiten kommen in `MENUE` in `app/admin.js`.
 
@@ -47,7 +47,12 @@ Der Knopf mit Mond oder Sonne oben rechts wechselt die Ansicht. Die Wahl gilt pr
 ## Test-Armbänder
 `04A1B2C3D4E5F6`, `04112233445566`
 
+## Anleitungen
+Das Info-Symbol oben rechts öffnet die Anleitung zur aktuellen Seite, mit Filmen zu den wichtigsten Abläufen. Inhalt und Filme stehen in `lib/anleitungen.js`. Nach jeder Änderung an der Oberfläche `/anleitung/pruefung` öffnen: Die Seite spielt alle Filme durch und meldet, was nicht mehr stimmt.
+
 ## Tests
 `test/e2e.mjs` läuft gegen einen gestarteten Server mit frischer Datenbank und direktem Zugriff auf PostgreSQL (localhost:5432).
+
+`npm run test:anleitungen` prüft die Anleitungen und braucht ebenfalls eine frische Datenbank, also nicht direkt nach `npm test`.
 
 Konzept und offene Punkte: [docs/KONZEPT.md](docs/KONZEPT.md)

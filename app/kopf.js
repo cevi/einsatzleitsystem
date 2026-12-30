@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Hilfe } from './hilfe.js';
 import { Icon } from './lucide.js';
 
-/** Kopfzeile jeder Seite: Logo aus dem Admin-Bereich, daneben der Titel, rechts der Umschalter fuer die Ansicht. */
-export function Kopf({ titel, children, selbstNeuLaden }) {
+/** Kopfzeile jeder Seite: Logo aus dem Admin-Bereich, daneben der Titel, rechts die Anleitung und der Umschalter fuer die Ansicht. */
+export function Kopf({ titel, children, selbstNeuLaden, hilfe = 'grundlagen' }) {
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const logo = () => setVersion((v) => v + 1);
@@ -33,6 +34,7 @@ export function Kopf({ titel, children, selbstNeuLaden }) {
     <img className="nur-hell" src={`/api/logo/hell?v=${version}`} alt="Logo" /><img className="nur-dunkel" src={`/api/logo/dunkel?v=${version}`} alt="Logo" />
     <h1>{titel}</h1>
     <div className="kopf-rechts">{children}
+      {hilfe && <Hilfe bereich={hilfe} />}
       <button className="nur-hell" title="Dunkle Ansicht einschalten" aria-label="Dunkle Ansicht einschalten" onClick={() => wechsle('dunkel')}><Icon name="moon" /></button>
       <button className="nur-dunkel" title="Helle Ansicht einschalten" aria-label="Helle Ansicht einschalten" onClick={() => wechsle('hell')}><Icon name="sun" /></button></div>
   </header>

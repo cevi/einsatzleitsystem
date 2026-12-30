@@ -117,7 +117,7 @@ export default function Karte() {
 
   return (
     <div className="kartenfenster">
-      <Kopf titel="Lagekarte">
+      <Kopf titel="Lagekarte" hilfe="ez/karte">
         {einsatz && <><span>{nr(einsatz.id)} {einsatz.stichwort}</span>
           {lage.rolle === 'ez' && <button onClick={() => setSetzen(!setzen)}>{setzen ? 'In die Karte klicken … (abbrechen)' : 'Standort setzen'}</button>}</>}
         <button onClick={() => karte.current?.easeTo({ center: LAGERPLATZ, zoom: 15 })}>Lagerplatz</button>

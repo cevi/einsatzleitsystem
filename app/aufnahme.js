@@ -26,8 +26,8 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
   };
   const wartend = wartende(d), neu = zuletzt && d.patienten.find((x) => x.id === zuletzt.id && !x.geschlossen);
 
-  const patient = (x) => <div key={x.id} className={`patient ${x.sichtung} ${x.id === neu?.id ? 'wahl' : ''}`}>
-    <button className="patientname" title="Behandlung öffnen" onClick={() => oeffnen(x.id)}><Sichtungszeichen x={x} />
+  const patient = (x) => <div key={x.id} className={`patient ${x.id === neu?.id ? 'wahl' : ''}`}>
+    <button className="patientname" title="Behandlung öffnen" onClick={() => oeffnen(x.id)}><Sichtungszeichen x={x} d={d} />
       <span><b>{x.name}</b> <small>{patientId(x.id)}</small><br />{besuch(x) || 'Ohne Angabe'}</span></button>
     <Wartezeit x={x} d={d} /><Ortswahl x={x} d={d} tue={tue} />
   </div>;
@@ -67,7 +67,7 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
         {neu && <div className="aufgenommen" role="status">
           <p><Icon name="circle-check-big" /> <b>{neu.name}</b> {zuletzt.text}. <small>{[patientId(neu.id), person(neu)].filter(Boolean).join(' · ')}</small></p>
           <Grund key={neu.anliegen} x={neu} tue={tue} />
-          <Sichtung x={neu} tue={tue} />
+          <Sichtung x={neu} d={d} tue={tue} />
           <div className="zeile"><b>{d.raeume.find((r) => r.id === neu.raum_id)?.name ?? 'Wartezimmer'}</b> <Ortswahl x={neu} d={d} tue={tue} /></div>
           <div className="zeile"><button onClick={() => oeffnen(neu.id)}>Behandlung öffnen</button><button onClick={() => setZuletzt(null)}>Fertig</button></div></div>}
       </section>

@@ -40,6 +40,8 @@ Stichwörter sind Vorschläge für die Einsatzmaske. Ein bekanntes Stichwort set
 ## Notfallzentrum
 Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), Behandlungsplätze und die Akte daneben.
 - **Ersteinschätzung:** Gesundheitsangabe. Sie steht im Behandlungsprotokoll; im Einsatzjournal steht nur, dass es eine gibt.
+- **Sichtung:** Manchester Triage System mit fünf festen Stufen. Name, Farbe, maximale Wartezeit bis zum Arztkontakt, Reevaluation und Beschreibung sind im Admin-Bereich einstellbar (`medizin.sichtungsstufe`). Ohne Sichtung steht jemand im Wartezimmer gleich nach Stufe 1, weil es eine sein könnte. Dieselbe Stufe nochmals zu wählen, hält eine Reevaluation im Protokoll fest.
+- **Wartezeit:** Im Wartezimmer wird sie gelb ab 80 % der maximalen Wartezeit (einstellbar) und rot, sobald diese erreicht ist. Eine neue Sichtung setzt sie nicht zurück, ein Wechsel des Raums schon. In Räumen bleibt sie neutral, weil das System den Arztkontakt nicht kennt. An die Reevaluation erinnert es nicht.
 - **Räume:** Die Anzahl Plätze gehört zum einzelnen Raum und lässt sich nicht unter die Anzahl anwesender Patienten senken. Name, Typ, Icon, Status und Farbe sind im Admin-Bereich einstellbar, das Verhalten hängt an der Kategorie (frei, belegt, gesperrt).
 - **Automatische Status:** Beim Zuordnen «Belegt», nach Entlassung oder Verlegung «Desinfizierung». Beides ist im Admin-Bereich einstellbar.
 - **Mehrere Plätze** (z.B. Kurzbehandlung): Der Raum bleibt «Frei», bis der letzte Platz vergeben ist, und wird danach wieder «Frei» statt «Desinfizierung». Von Hand auf «Belegt» gesetzt nimmt er niemanden mehr auf, bis jemand geht.
@@ -93,6 +95,15 @@ Der Login ist noch zu bauen: OAuth gegen `/oauth/authorize` und `/oauth/token`, 
 2. **Rückmeldung:** "übernommen" und "abgeschlossen" in den Alarm-Chat (Richtung ELS → conveniat, noch offen auf beiden Seiten).
 3. **Personenliste:** Band-UID, Name, Ceviname, Geburtsdatum, Hof aus den Collections wristbands und bill-participants,
    regelmässig in die Tabelle medizin.person kopiert, inklusive Sperrungen. So funktioniert die Erkennung auch ohne Internet.
+
+## Anleitungen
+Das Info-Symbol in der Kopfzeile öffnet die Anleitung zur aktuellen Seite. `/anleitung` zeigt dasselbe in einem eigenen Fenster.
+- Texte und Filme stehen zusammen in `lib/anleitungen.js`. Jeder Schritt hat einen Satz und die Handlung, die der Film dazu ausführt.
+- Filme sind keine Aufnahmen. Sie bedienen die echte Oberfläche mit erfundenen Daten und folgen darum jeder Änderung am Aussehen. Statt des Servers antwortet `app/anleitung/beispiel.js` im Browser. Filme lesen und schreiben keine echten Daten.
+- **Jede Änderung an Oberfläche oder Abläufen führt auch die Anleitung nach.** Danach müssen zwei Prüfungen durchlaufen:
+  - `/anleitung/pruefung` spielt alle Filme ohne Wartezeit durch und nennt Schritte, deren Knopf oder Feld es nicht mehr gibt.
+  - `npm run test:anleitungen` vergleicht den Beispiel-Server mit dem echten und verlangt für jede Seite der Administration ein Thema.
+- Ändern sich die Startwerte in `db/`, auch `app/anleitung/stammdaten.json` anpassen.
 
 ## Karte
 Eigenes Fenster (/karte, nur EZ), Auswahl wird mit dem Hauptfenster abgeglichen. Übernommen aus conveniat-webpage: Kartenstil (MIT), MapLibre, swisstopo-Kacheln und Datenformat der Lagerobjekte.

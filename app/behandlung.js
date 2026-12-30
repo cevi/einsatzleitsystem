@@ -18,8 +18,8 @@ export default function Behandlung({ d, tue, oeffnen, fallId, anmeldung, setAnme
   const s = suche.trim().toLowerCase();
   const alle = d.patienten.filter((x) => x.geschlossen);
   const entlassen = alle.filter((x) => `${patientId(x.id)} ${x.name} ${x.hof ?? ''} ${x.anlass} ${x.anliegen}`.toLowerCase().includes(s));
-  const zeile = (x) => <button key={x.id} className={`patient listenzeile ${x.sichtung}`} aria-current={x.id === fallId || undefined} onClick={() => oeffnen(x.id)}>
-    <Sichtungszeichen x={x} /><span><b>{x.name}</b><br />{besuch(x) || 'Ohne Angabe'}</span><Wartezeit x={x} d={d} /></button>;
+  const zeile = (x) => <button key={x.id} className="patient listenzeile" aria-current={x.id === fallId || undefined} onClick={() => oeffnen(x.id)}>
+    <Sichtungszeichen x={x} d={d} /><span><b>{x.name}</b><br />{besuch(x) || 'Ohne Angabe'}</span><Wartezeit x={x} d={d} /></button>;
   const gruppen = [...d.raeume.map((r) => [r.id, r.name, drin(d, r)]), ['warten', 'Wartezimmer', wartende(d)]].filter(([, , leute]) => leute.length);
 
   return <main className={`behandlung ${fallId ? 'mit-fall' : ''}`}>
@@ -60,9 +60,9 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
 
   return <div className="akte">
     <section className="aktenkopf">
-      <div className="einsatzkopf"><h2>{!p.geschlossen && <span className={p.sichtung}><Sichtungszeichen x={p} /></span>} {p.name} <small>{patientId(p.id)}</small></h2><button onClick={() => oeffnen(null)}>Schliessen</button></div>
+      <div className="einsatzkopf"><h2>{!p.geschlossen && <Sichtungszeichen x={p} d={d} />} {p.name} <small>{patientId(p.id)}</small></h2><button onClick={() => oeffnen(null)}>Schliessen</button></div>
       <p>{[person(p), besuch(p)].filter(Boolean).join(' · ')}</p>
-      {!p.geschlossen && <div className="aktenort"><Sichtung x={p} tue={tue} />
+      {!p.geschlossen && <div className="aktenort"><Sichtung x={p} d={d} tue={tue} />
         <div className="zeile"><Icon name="door-open" /> <b>{d.raeume.find((r) => r.id === p.raum_id)?.name ?? 'Wartezimmer'}</b> <Ortswahl x={p} d={d} tue={tue} /></div></div>}
     </section>
     <div className="aktenspalten">

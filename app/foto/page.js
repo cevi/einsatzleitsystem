@@ -12,7 +12,7 @@ import { Sichtungszeichen, anwesend, besuch, fallZu, patientId, person } from '.
 export default function FotoSeite() {
   const [me, laden] = useMe();
   if (!me) return null;
-  return <div className="handy"><Kopf titel="Foto">{me.rolle && <button onClick={async () => { await api('logout', {}); laden(); }}>Abmelden</button>}</Kopf>
+  return <div className="handy"><Kopf titel="Foto" hilfe="nfz/fotos">{me.rolle && <button onClick={async () => { await api('logout', {}); laden(); }}>Abmelden</button>}</Kopf>
     {!me.rolle ? <Anmeldung me={me} laden={laden} rolle="nfz" />
       : me.rolle !== 'nfz' ? <main className="zwei"><section><p>Fotos kann nur das Notfallzentrum erfassen.</p></section></main> : <Erfassen />}</div>;
 }
@@ -59,8 +59,8 @@ function Erfassen() {
         : <p>Dieses Gerät kann Armbänder nicht direkt im Browser lesen. Bitte die Person in der Liste wählen.</p>}
       {hinweis && <p className="hinweis" role="alert">{hinweis}</p>}
       <h2>Oder Person wählen</h2>
-      {anwesend(d).map((x) => <button key={x.id} className={`patient listenzeile ${x.sichtung}`} onClick={() => { stopp(); setHinweis(''); setId(x.id); }}>
-        <Sichtungszeichen x={x} /><span><b>{x.name}</b> <small>{patientId(x.id)}</small><br />{d.raeume.find((r) => r.id === x.raum_id)?.name ?? 'Wartezimmer'}</span></button>)}
+      {anwesend(d).map((x) => <button key={x.id} className="patient listenzeile" onClick={() => { stopp(); setHinweis(''); setId(x.id); }}>
+        <Sichtungszeichen x={x} d={d} /><span><b>{x.name}</b> <small>{patientId(x.id)}</small><br />{d.raeume.find((r) => r.id === x.raum_id)?.name ?? 'Wartezimmer'}</span></button>)}
       {!anwesend(d).length && <p>Niemand ist aufgenommen.</p>}
       <details><summary>Armbandnummer eintippen</summary><Armband breit label="Armbandnummer" placeholder="z.B. 04A1B2C3D4E5F6" onBand={band}><button>Suchen</button></Armband></details>
     </section>}

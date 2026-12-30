@@ -26,7 +26,7 @@ const startwerte = async () => {
   const ohne = (l) => l.map(({ id, art_id, ...w }) => ({ ...w, art: s.arten.find((a) => a.id === art_id)?.name }));
   const nummer = (id) => s.status.find((x) => x.id === id).nummer;
   const raumname = (id) => s.raumstatus.find((x) => x.id === id).name;
-  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
+  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung, status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
     logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss)] };
 };
 const frisch = await startwerte();
@@ -263,7 +263,7 @@ ok(await verwalte('raumeinstellungSpeichern', { statusBelegung: rs.Frei, statusV
 ok(await verwalte('raumeinstellungSpeichern', { statusBelegung: rs.Belegt, statusVerlassen: rs.Frei }), 200, 'Automatischer Raumstatus geändert');
 await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei });
 await nfzTue('verlegen', { patientId: p, raumId: beh1.id });
-await nfzTue('sichtung', { patientId: p, sichtung: 'rot' });
+await nfzTue('sichtung', { patientId: p, sichtung: 1 });
 ok([await nfzTue('entlassen', { grundId: HEIM, patientId: p, text: 'Entlassen nach Hause' }), await raum(beh1.id), (await kranker(p)).raum_id], [200, 'Frei', null], 'Entlassung gibt den Raum ab');
 
 // Raum mit mehreren Plätzen
@@ -286,6 +286,22 @@ ok([await nfzTue('raumstatus', { raumId: k1, statusId: rs.Belegt }), (await nfzT
 for (const id of kleine.slice(1)) await nfzTue('entlassen', { grundId: HEIM, patientId: id, text: 'Pflaster' });
 ok([await raum(k1), await verwalte('raumLoeschen', { id: k1 })], ['Frei', 200], 'Leerer Raum mit mehreren Plätzen ist frei und löschbar');
 
+// Sichtung nach dem Manchester Triage System
+ok((await saal()).sichtungsstufen.map((s) => [s.id, s.name, s.wartezeit, s.reevaluation]), [[1, 'Sofort', 0, null], [2, 'Sehr dringend', 10, 10], [3, 'Dringend', 30, 30], [4, 'Normal', 90, 90], [5, 'Nicht dringend', 120, 120]], 'Fünf Stufen mit Wartezeit und Reevaluation');
+const triage = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Triage', anliegen: 'Atemnot' } })).data.id;
+const vorSichtung = await kranker(triage);
+for (const s of [3, 2, 2]) await nfzTue('sichtung', { patientId: triage, sichtung: s });
+ok([vorSichtung.sichtung, (await kranker(triage)).sichtung, (await kranker(triage)).seit], [null, 2, vorSichtung.seit], 'Sichtung ändern setzt die Wartezeit nicht zurück');
+ok((await call(`nfz/akte/${triage}`, { cookie: nfz })).data.protokoll.slice(-3).map((l) => l.text), ['Sichtung: noch keine → 3 Dringend', 'Sichtung: 3 Dringend → 2 Sehr dringend', 'Sichtung bestätigt: 2 Sehr dringend'], 'Protokoll nennt Stufen und Reevaluation');
+const falscheStufen = []; for (const s of [6, 0, 'rot', null]) falscheStufen.push((await nfzTue('sichtung', { patientId: triage, sichtung: s }))[0]);
+ok(falscheStufen, [400, 400, 400, 400], 'Unbekannte Stufen abgelehnt');
+const stufe3 = { id: 3, name: 'Dringend', farbe: '#FFEE00', wartezeit: '25', reevaluation: '', beschreibung: 'Eigener Text' };
+ok([await verwalte('sichtungsstufeSpeichern', stufe3), (await saal()).sichtungsstufen[2]], [200, { ...stufe3, farbe: '#ffee00', wartezeit: 25, reevaluation: null }], 'Farbe, Zeiten und Beschreibung einstellbar');
+ok([await verwalte('sichtungsstufeSpeichern', { ...stufe3, wartezeit: '' }), await verwalte('sichtungsstufeSpeichern', { ...stufe3, wartezeit: '1.5' }), await verwalte('sichtungsstufeSpeichern', { ...stufe3, farbe: 'rot' }), await verwalte('sichtungsstufeSpeichern', { ...stufe3, name: 'Normal' }),
+  await verwalte('sichtungsstufeSpeichern', { ...stufe3, id: 6 }), await verwalte('sichtungsstufeSpeichern', stufe3, nfz)], [400, 400, 400, 409, 404, 403], 'Ungültige Stufen abgelehnt, nur die Administration ändert sie');
+ok([await verwalte('wartezeitWarnungSpeichern', { prozent: '100' }), await verwalte('wartezeitWarnungSpeichern', { prozent: '60' }), (await saal()).wartezeitWarnung], [400, 200, 60], 'Warnschwelle einstellbar');
+await nfzTue('entlassen', { grundId: HEIM, patientId: triage });
+
 // Akte wieder öffnen
 ok((await nfzTue('eintrag', { patientId: p, art: 'befund', text: 'x' }))[0], 409, 'Geschlossene Akte nimmt keine Einträge an');
 const scan = async (body) => (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6', ...body } })).data;
@@ -297,7 +313,7 @@ ok((await nfzTue('wiederoeffnen', { patientId: p }))[0], 400, 'Wieder öffnen ve
 ok(await nfzTue('wiederoeffnen', { patientId: p, anliegen: 'Verbandswechsel', anmeldungId: zweite.id }), 200, 'Akte wieder geöffnet');
 ok((await nfzTue('wiederoeffnen', { patientId: p, anliegen: 'x' }))[0], 409, 'Offene Akte lässt sich nicht nochmals öffnen');
 const wieder = await kranker(p);
-ok([wieder.geschlossen, wieder.sichtung, wieder.anliegen, wieder.raum_id, (await saal()).angemeldet.length], [null, 'offen', 'Verbandswechsel', null, 0], 'Neuer Besuch wartet mit neuer Sichtung, Anmeldung ist erledigt');
+ok([wieder.geschlossen, wieder.sichtung, wieder.anliegen, wieder.raum_id, (await saal()).angemeldet.length], [null, null, 'Verbandswechsel', null, 0], 'Neuer Besuch wartet mit neuer Sichtung, Anmeldung ist erledigt');
 await nfzTue('eintrag', { patientId: p, art: 'massnahme', text: 'Verband gewechselt' });
 const verlauf = (await call(`nfz/akte/${p}`, { cookie: nfz })).data.protokoll.map((l) => l.text);
 ok(['Testbefund', 'Behandelt / entlassen: Entlassen nach Hause', 'Fall wieder geöffnet: Verbandswechsel', 'Wunde nässt', 'Verband gewechselt'].map((t) => verlauf.indexOf(t)).every((x, i, l) => x > (l[i - 1] ?? -1)), true, 'Protokoll beider Besuche steht in einer Akte');
@@ -458,7 +474,7 @@ const loesche = (c, rest, cookie = admin) => call('admin/datenLoeschen', { cooki
 ok([(await call('admin/loeschcode', { cookie: ez, body: { umfang: 'alles' } })).status, (await loesche({ id: 'x', code: 'x' }, {}, ez)).status], [403, 403], 'EZ kann keine Daten löschen');
 const vorher = (await lageEz()).einsaetze.length;
 let c = await code('einsatzdaten');
-ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 10, 2], 'Umfang wird vor dem Löschen angezeigt');
+ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 11, 2], 'Umfang wird vor dem Löschen angezeigt');
 ok([(await loesche(c, { code: 'FALSCH' })).status, (await loesche(c)).status], [400, 409], 'Falscher Code löscht nichts und verbraucht den Code');
 ok((await loesche(await code('einsatzdaten'), { verstanden: undefined })).status, 400, 'Ohne Bestätigung wird nichts gelöscht');
 const andere = (await call('login', { body: { name: 'Andere Admin', rolle: 'admin' } })).cookie;
