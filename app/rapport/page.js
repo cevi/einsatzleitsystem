@@ -5,10 +5,15 @@ import { uhr, useDaten } from '../daten.js';
 import { Kopf } from '../kopf.js';
 import { Icon } from '../lucide.js';
 import { Balken, Saeulen, ZONE, datum, dauer, seit, stundenwerte } from '../statistik.js';
+import { Zugang } from '../zugang.js';
 
 const verschiebe = (tag, um) => new Date(Date.parse(`${tag}T12:00:00Z`) + um * 86_400_000).toISOString().slice(0, 10);
 
-export default function Rapport() {
+export default function Seite() {
+  return <Zugang titel="Tagesrapport" hilfe="ez/rapport" rollen={['ez', 'leitung']}><Rapport /></Zugang>;
+}
+
+function Rapport() {
   const [tag, setTag] = useState(''); // leer = heute
   useEffect(() => { setTag(new URLSearchParams(location.search).get('tag') ?? ''); }, []);
   const [d, , meldung] = useDaten(`ez/statistik${tag ? `?tag=${tag}` : ''}`, 15_000);

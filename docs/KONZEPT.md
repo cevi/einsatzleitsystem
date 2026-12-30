@@ -7,7 +7,7 @@
 | Einsatzjournal lesen und schreiben | ja | nur lesen | nein | nein, Änderungen an Stammdaten werden eingetragen |
 | Wallboard und Tagesrapport | ja | ja | nein | nein |
 | Patient anmelden (Einsatznummer, Stichwort, Ersteinschätzung) | ja, Einschätzung danach nicht mehr lesbar | nein | sieht Anmeldung | nein |
-| Patienten, Behandlungsprotokolle und Fotos | nein | nein | ja | nein |
+| Patienten, Behandlungsprotokolle, Fotos und Dokumente | nein | nein | ja | nein |
 | Personendaten zum Armband | nein | nein | ja | nein |
 | Einheiten, Status, Einsatzmaske, Listen, Logos und Rollenzuordnung verwalten | nein | nein | nein | ja |
 | Räume belegen, Raumstatus ändern | nein | nein | ja | nein |
@@ -27,6 +27,15 @@ Nummer, Name und Farbe sind frei wählbar. Das Verhalten hängt nur an der Kateg
 
 Welcher Status beim Disponieren und nach dem Abschluss gesetzt wird, ist im Admin-Bereich einstellbar (Start: 3 und 1).
 Gelöschte Einheiten bleiben in der Datenbank markiert, damit frühere Einsätze nachvollziehbar sind.
+
+## Adressen
+Jedes Modul hat eine eigene Adresse, damit ein Arbeitsplatz seine Seite als Lesezeichen öffnen kann. Die Liste steht in `lib/adressen.js`.
+- **Kein Zugang über die Adresse:** Sie wählt nur die Anzeige. Was jemand darf, prüfen API und Datenbank anhand der Rolle.
+- **Nach dem Anmelden** führt der Weg zurück auf die geöffnete Seite. Braucht sie eine andere Rolle, steht das dort, mit einem Knopf zum Wechseln für alle, die sie haben.
+- **Eine Rolle pro Browser:** Dispatch und Notfallzentrum gleichzeitig in zwei Tabs geht bewusst nicht, sonst würde die Trennung zwischen Einsatzdaten und Patientenakten verwischt. Der Wechsel lädt andere Fenster nicht neu, dort gingen sonst angefangene Eingaben verloren.
+- **Rollenwechsel:** Die Sitzung enthält alle Rollen der Person und die aktive. Der Wechsel verlängert die 12 Stunden nicht, damit entzogene Rollen nicht ewig gelten.
+- **Ohne Neuladen:** Alle Module teilen sich `app/modul.js`, ein Seitenwechsel ändert nur die Adresse. Eine begonnene Aufnahme bleibt dabei erhalten.
+- **Alte Lesezeichen** mit # (bis Ende 2026) führen auf die neue Adresse.
 
 ## Einsatzmaske
 Bezeichnung, Reihenfolge, Pflicht und Sichtbarkeit der Felder sind im Admin-Bereich einstellbar, eigene Felder kommen dort dazu.
@@ -50,14 +59,19 @@ Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), B
 - **Entlassungsgründe:** Im Admin-Bereich einstellbar. Eine Fehleingabe wird am geschlossenen Fall mit Begründung korrigiert, das Protokoll behält beide Einträge. «Datenbankkorrektur» als eigener Grund (THOT) fehlt bewusst: Er würde den wahren Verbleib verdecken. Für versehentlich angelegte Fälle gibt es «Irrtümlich erfasst».
 - **Unterwegs:** Von der EZ angemeldet und noch nicht aufgenommen. «Kommt nicht» erledigt Anmeldungen, die nie eintreffen.
 - **Auslastung:** Anteil nicht freier Plätze, gesperrte Räume zählen mit. Startwerte: Gelb ab 70 %, Rot ab 90 % oder wenn nichts mehr frei ist.
-- **Drei Seiten:** «Aufnahme und Räume» für den Empfang (wer kommt, wartet, liegt wo; Sichtung und Raum gleich nach der Aufnahme), «Behandlung» für die Akte, «Lagerapotheke» für den Vorrat. Die Seite steht in der Adresse (`#aufnahme`, `#behandlung/12`), so kann jeder Arbeitsplatz seine offen haben.
+- **Drei Seiten:** «Aufnahme und Räume» für den Empfang (wer kommt, wartet, liegt wo; Sichtung und Raum gleich nach der Aufnahme), «Behandlung» für die Akte, «Lagerapotheke» für den Vorrat. Jede hat eine eigene Adresse (`/notfallzentrum`, `/behandlung/12`, `/lagerapotheke`), so kann jeder Arbeitsplatz seine offen haben.
 - **Vitalwerte:** Felder, Einheit und möglicher Bereich sind im Admin-Bereich einstellbar (`medizin.vitalfeld`). Der Bereich fängt Tippfehler ab und ist kein Normalwert, das System beurteilt nichts. Jede Messung speichert Bezeichnung und Einheit mit.
 - **Medikamente:** Der Eintrag nennt Medikament, Menge, Einheit und Verabreichung und speichert Name und Wirkstoff mit; freier Text bleibt möglich. Gesucht wird in der lokalen Kopie, keine Anfrage verlässt das System. Das System schlägt keine Dosis vor und warnt nicht vor Allergien oder Wechselwirkungen: Das wäre eine Entscheidungshilfe und möglicherweise ein Medizinprodukt.
-- **Arzneimittelverzeichnis:** Offene Daten von Swissmedic ([opendata.swiss](https://opendata.swiss/de/dataset/daten-von-human-und-tierarzneimitteln), «Freie Nutzung»), eine Zeile je Stärke und Form. Der eigene Dienst `arzneimittel` liest sie ein, damit die Einsatzzentrale dabei nicht stockt. Eine unvollständige Datei ersetzt den bisherigen Stand nicht.
+- **Arzneimittelverzeichnis:** Offene Daten von Swissmedic ([opendata.swiss](https://opendata.swiss/de/dataset/daten-von-human-und-tierarzneimitteln), «Freie Nutzung»), eine Zeile je Stärke und Form. Ein eigener Prozess im Container des Servers liest sie ein, damit die Einsatzzentrale dabei nicht stockt. Eine unvollständige Datei ersetzt den bisherigen Stand nicht.
 - **Keine Wirkstoffmenge:** Die deklarierte Menge zeigt das System bewusst nicht. Sie weicht teils von der Stärke im Namen ab (MST Continus 30 mg: 22.56 mg Morphinbase), und bei Flüssigkeiten fehlt die Bezugsmenge.
 - **Lagerapotheke:** Führt das Personal des Notfallzentrums selbst (`medizin.lagerapotheke`), nicht die Administration. Vorrätig ja oder nein, keine Bestände. Endet eine Zulassung, bleibt der Eintrag und ist markiert.
 - **Allergien:** Stehen im Kopf des Falls und bei der Abgabe. «Noch nicht erfasst» und «keine bekannt» sind zweierlei. Bekannte Allergien kommen in den nächsten Fall derselben Person, «keine bekannt» nicht.
 - **Fotos:** Im Fall oder mit dem Smartphone unter `/foto`. Der Browser verkleinert auf 2000 Pixel und zeichnet neu, dabei fallen Aufnahmeort und Gerätedaten weg. Nur das Notfallzentrum sieht sie, jeder Abruf wird festgehalten, der Browser speichert sie nicht zwischen. Ein falsches Foto lässt sich mit Begründung entfernen; das Bild ist dann weg, der Vermerk bleibt. In älteren Sicherungen der Datenbank ist es noch enthalten.
+- **Dokumente:** Nur PDF bis 10 MB, in derselben Tabelle und mit denselben Regeln wie Fotos (`medizin.bild`). Andere Formate könnten Makros enthalten. Der Inhalt wird nicht verändert und nicht auf Schadsoftware geprüft.
+- **Nachträge:** `zeit` ist der Zeitpunkt des Eintragens und lässt sich nicht wählen, `geschehen` der Zeitpunkt des Ereignisses. Das Protokoll ordnet nach `geschehen` und nennt bei Nachträgen beide. Eingaben gelten immer in Schweizer Zeit.
+- **SAMPLER:** Jede Befragung ist ein Eintrag mit den geänderten Buchstaben, der letzte Eintrag je Buchstabe gilt. «A» schreibt die Allergien im Kopf des Falls, damit es nicht zwei Stände gibt.
+- **Sauerstoff und Infusion:** Je eine Tabelle (`medizin.sauerstoff`, `medizin.infusion`) mit gemeinsamen Regeln (`lib/gaben.js`), weil sich Menge, Lösung und Ende ändern. Jede Änderung steht mit altem und neuem Wert im Protokoll. Mehr als 30 l/min gelten als Tippfehler, beurteilt wird nichts. Was bei der Entlassung noch läuft, erhält deren Zeitpunkt als Ende und steht als «noch vorhanden» im Protokoll.
+- **Übergabeprotokoll:** `/uebergabe/12` druckt über den Browser, ohne eigene PDF-Erzeugung. Name, Geburtsdatum und Fallnummer stehen auf jeder Seite. Jeder Druck über den Knopf ergibt einen Eintrag im Protokoll, Drucken über das Menü des Browsers nicht. Ein Fall behält das Protokoll auch nach der Entlassung.
 - **Armband am Smartphone:** Direkt im Browser nur mit Chrome auf Android und nur über HTTPS (Web NFC). Safari auf dem iPhone kann es nicht, dort wählt man die Person aus der Liste.
 - **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Behandlung», «Entlassen».
 
@@ -84,8 +98,9 @@ Wallboard (`/wallboard`) und Tagesrapport (`/rapport`) zeigen dieselben Zahlen a
 
 ## Rollen aus der Cevi.DB
 Wie in conveniat-webpage (`CEVIDB_GROUP_*`) hängt ein Recht an einer Gruppen-ID. Zusätzlich lässt sich eine Zuordnung auf eine Rolle in der Gruppe einschränken.
-Der Login ist noch zu bauen: OAuth gegen `/oauth/authorize` und `/oauth/token`, danach liefert `/oauth/profile` unter `roles` je `group_id`, `group_name`, `role_name` und `role_class` (Header `X-Scopes: with_roles`).
-`group_id` und `role_name` werden dann mit `einsatz.rollenzuordnung` verglichen. Wer mehrere Rollen hat, muss beim Anmelden wählen können.
+Login per OAuth (mit PKCE) gegen `/oauth/authorize` und `/oauth/token`, danach liefert `/oauth/profile` unter `roles` je `group_id`, `group_name`, `role_name` und `role_class` (Header `X-Scope: with_roles`).
+`group_id` und `role_name` werden mit `einsatz.rollenzuordnung` verglichen; die Gruppen in `CEVIDB_GROUP_ADMIN` erhalten immer die Administration, damit sich eine neue Instanz einrichten lässt. Wer mehrere Rollen hat, wählt beim Anmelden eine und kann später wechseln.
+Die OAuth-Applikation «Einsatzleitsystem conveniat27» steht auf der Testinstanz `cevi.puzzle.ch` (Redirect-URI `https://zentrale.conveniat27.ch/api/auth/callback/cevi-db`). Ohne Internet funktioniert dieser Login nicht, für den Server vor Ort braucht es eine Rückfallebene.
 
 ## Abläufe
 1. Notruf kommt aus conveniat, die EZ eröffnet einen Einsatz oder ordnet ihn einem bestehenden zu.
@@ -137,7 +152,7 @@ Eine einzige führende Datenbank vermeidet Abgleichkonflikte. Ohne Internet komm
 Login und Karten müssen dann ebenfalls lokal funktionieren. Papierformulare bleiben als Rückfallebene.
 
 ## Vor dem Einsatz mit echten Daten
-- Cevi.DB-Login statt Entwicklungs-Login, echte Passwörter und Tokens, TLS
+- OAuth-Applikation auf `db.cevi.ch` statt der Testinstanz
 - Datenschutz klären (Gesundheitsdaten sind besonders schützenswert): Verantwortliche Stelle, Aufbewahrung, Löschung, Einwilligung
 - Regeln für Fotos: wer fotografiert, Einwilligung (bei Minderjährigen der Erziehungsberechtigten), nur Dienstgeräte ohne Cloud-Sicherung, Löschfrist
 - Verschlüsselung der Datenträger und Backups, Wiederherstellung üben

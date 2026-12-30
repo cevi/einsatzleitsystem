@@ -1,11 +1,15 @@
 // Gegen einen laufenden Server mit frischer Datenbank: npm test
 import assert from 'node:assert/strict';
 import { liesBand } from '../lib/band.js';
+import { nummer, passt, vonFrueher } from '../lib/adressen.js';
+import { createSession } from '../lib/auth.js';
+import { gescheitert, rollenAus, ziel } from '../lib/oauth.js';
 import { nachLV95, plane } from '../lib/wmts.js';
 import pg from 'pg';
 import http from 'node:http';
 import { deflateRawSync } from 'node:zlib';
 import { aktualisiere, lies } from '../lib/arzneimittel.js';
+import { feldzeit } from '../lib/zeit.js';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 async function call(pfad, { cookie, body, token } = {}) {
@@ -16,6 +20,7 @@ async function call(pfad, { cookie, body, token } = {}) {
   });
   return { status: res.status, data: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] };
 }
+const sitzungAus = (res) => res.headers.getSetCookie().find((c) => c.startsWith('els=')).split(';')[0];
 let n = 0;
 const ok = (wert, soll, was) => { assert.deepEqual(wert, soll, was); console.log(`ok ${++n} ${was}`); };
 
@@ -537,6 +542,55 @@ await nfzTue('entlassen', { patientId: messung, grundId: gruende['Behandelt / en
 ok([(await foto(JPEG)).status, await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'Falscher Patient' }), (await holeBild(nfz))[0], (await protokollVon(messung)).at(-1).text], [409, 200, 404, 'Foto entfernt: Falscher Patient'], 'Entfernen geht auch nach der Entlassung, der Vermerk bleibt');
 ok((await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'x' }))[0], 409, 'Foto lässt sich nur einmal entfernen');
 
+// Nachtraege: Zeitpunkt des Geschehens neben dem Zeitpunkt des Eintragens
+const akten = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Nora Nachtrag', anliegen: 'Atemnot' } })).data.id;
+const vor = (min) => feldzeit(Date.now() - min * 60_000), inAkte = (aktion, body) => nfzTue(aktion, { patientId: akten, ...body }), dieAkte = async () => (await call(`nfz/akte/${akten}`, { cookie: nfz })).data;
+const v20 = vor(20);
+ok([await inAkte('eintrag', { art: 'befund', text: 'jetzt', zeitpunkt: '' }), await inAkte('eintrag', { art: 'befund', text: 'früher', zeitpunkt: v20 }), await inAkte('eintrag', { art: 'befund', text: 'diese Minute', zeitpunkt: vor(0) })], [200, 200, 200], 'Einträge mit und ohne Zeitpunkt');
+const nachtraege = (await dieAkte()).protokoll;
+ok([nachtraege.map((l) => l.text), nachtraege.map((l) => l.geschehen && feldzeit(l.geschehen)), Date.now() - new Date(nachtraege[0].zeit) < 60_000], [['früher', 'Aufnahme zu Fuss, ohne Armband', 'jetzt', 'diese Minute'], [v20, null, null, null], true], 'Nachtrag steht am richtigen Ort und behält die Zeit des Eintragens');
+ok([await inAkte('eintrag', { art: 'befund', text: 'x', zeitpunkt: vor(-10) }), await inAkte('eintrag', { art: 'befund', text: 'x', zeitpunkt: vor(60 * 24 * 3) }), await inAkte('eintrag', { art: 'befund', text: 'x', zeitpunkt: '2027-02-31T10:00' }), await inAkte('eintrag', { art: 'befund', text: 'x', zeitpunkt: 5 })].map((x) => [x[0], /Zukunft|vor der Aufnahme|Datum und Uhrzeit/.exec(x[1])?.[0]]),
+  [[400, 'Zukunft'], [400, 'vor der Aufnahme'], [400, 'Datum und Uhrzeit'], [400, 'Datum und Uhrzeit']], 'Unmögliche Zeitpunkte abgelehnt');
+ok([await inAkte('eintrag', { art: 'vitalwerte', werte: { [vf.Herzfrequenz]: '88' }, zeitpunkt: vor(15) }), await inAkte('eintrag', { art: 'medikament', text: 'Tee', zeitpunkt: vor(14) }), (await call('nfz/foto', { cookie: nfz, body: { patientId: akten, datei: JPEG, zeitpunkt: vor(13) } })).status, (await dieAkte()).protokoll.filter((l) => l.geschehen).map((l) => l.art)],
+  [200, 200, 200, ['befund', 'vitalwerte', 'medikament', 'foto']], 'Auch Vitalwerte, Medikamente und Fotos lassen sich nachtragen');
+
+// Dokumente
+const pdf = (inhalt = '%PDF-1.4 Test', typ = 'application/pdf') => `data:${typ};base64,${Buffer.from(inhalt).toString('base64')}`;
+const lege = (datei, cookie = nfz) => call('nfz/dokument', { cookie, body: { patientId: akten, datei, text: 'Bericht' } });
+const dok = (await lege(pdf())).data.id;
+ok([await holeBild(nfz, dok), (await holeBild(ez, dok))[0], (await lege(pdf(), ez)).status, (await dieAkte()).protokoll.filter((l) => l.art === 'dokument').map((l) => [l.text, l.bild_id])], [[200, 'application/pdf', 'no-store'], 403, 403, [['Bericht', dok]]], 'PDF abgelegt, nur für das Notfallzentrum');
+ok([(await lege(pdf('<html>'))).status, (await lege(pdf('%PDF-', 'text/html'))).status, (await lege(null)).status, (await lege(pdf('%PDF-' + 'x'.repeat(10_000_000)))).status, (await foto(pdf('%PDF-1.4'), akten)).status], [400, 400, 400, 400, 400], 'Andere und zu grosse Dokumente abgelehnt');
+ok([await inAkte('fotoEntfernen', { bildId: dok, begruendung: 'Falsche Person' }), (await holeBild(nfz, dok))[0], (await dieAkte()).protokoll.at(-1).text], [200, 404, 'Dokument entfernt: Falsche Person'], 'Dokument lässt sich mit Begründung entfernen');
+
+// SAMPLER
+ok([await inAkte('sampler', { antworten: { S: 'Atemnot', A: '', E: 'Geländespiel' } }), (await kranker(akten)).allergien, (await dieAkte()).protokoll.at(-1).text], [200, '', 'S Symptome: Atemnot\nA Allergien: keine bekannt\nE Ereignis: Geländespiel'], 'SAMPLER erfasst, «A» setzt die Allergien des Falls');
+ok([await inAkte('sampler', { antworten: { S: 'Atemnot', A: 'Pollen', E: '' } }), (await kranker(akten)).allergien, (await dieAkte()).protokoll.at(-1).text], [200, 'Pollen', 'A Allergien: keine bekannt → Pollen\nE Ereignis: Angabe entfernt'], 'Nur Geändertes kommt ins Protokoll');
+ok([(await inAkte('sampler', { antworten: { S: 'Atemnot' } }))[0], (await inAkte('sampler', { antworten: { X: 'y' } }))[0], (await inAkte('sampler', { antworten: { S: 5 } }))[0], (await inAkte('sampler', { antworten: { S: 'x'.repeat(2001) } }))[0], (await inAkte('sampler', {}))[0]], [400, 400, 400, 400, 400], 'SAMPLER ohne Änderung oder mit falschen Angaben abgelehnt');
+
+// Sauerstoff
+const o2 = async () => (await dieAkte()).sauerstoff, o2Text = async () => (await dieAkte()).protokoll.filter((l) => l.art === 'sauerstoff').sort((a, b) => a.id - b.id).map((l) => l.text);
+const MASKE = { art: 'Maske mit Reservoir', liter: '10' }, b30 = vor(30);
+ok([await inAkte('sauerstoffNeu', { ...MASKE, beginn: b30 }), (await o2()).map((g) => [g.art, g.liter, feldzeit(g.beginn), g.ende])], [200, [['Maske mit Reservoir', 10, b30, null]]], 'Sauerstoff mit früherem Beginn läuft');
+const [gabe] = await o2(), aendere = (body) => inAkte('sauerstoffAendern', { id: gabe.id, version: 1, ...MASKE, beginn: b30, ...body });
+ok([(await aendere({}))[0], (await aendere({ liter: '0' }))[0], (await aendere({ liter: '150' }))[0], (await aendere({ art: 'Zelt' }))[0], (await aendere({ beginn: '' }))[0], (await aendere({ ende: vor(40) }))[1], (await aendere({ liter: '4', zeitpunkt: vor(40) }))[1]], [400, 400, 400, 400, 400, 'Ende liegt vor dem Beginn', 'Die Änderung liegt vor dem Beginn'], 'Ungültige Änderungen am Sauerstoff abgelehnt');
+ok([await aendere({ liter: '6,5', zeitpunkt: vor(12) }), (await aendere({ liter: '8' }))[0], await o2Text()], [200, 409, ['Beginn: Maske mit Reservoir, 10 l/min', 'Geändert: 10 → 6.5 l/min']], 'Menge geändert, eine veraltete Eingabe überschreibt nichts');
+ok([await aendere({ version: 2, liter: '6.5', ende: vor(5) }), (await o2Text()).at(-1), (await inAkte('sauerstoffBeenden', { id: gabe.id }))[0]], [200, 'Ende: Maske mit Reservoir, 6.5 l/min, nach 25 min', 409], 'Ende nachgetragen');
+
+// Infusion
+const infusion = async () => (await dieAkte()).infusion, ZUGANG = { zugang: 'i.v.', ort: 'Unterarm', seite: 'links', loesung: 'nichts' };
+ok([await inAkte('infusionNeu', { ...ZUGANG, beginn: b30 }), (await dieAkte()).protokoll.filter((l) => l.art === 'infusion').map((l) => [l.text, feldzeit(l.geschehen)])], [200, [['Beginn: i.v. Unterarm links, nichts angeschlossen', b30]]], 'Zugang mit früherem Beginn erfasst');
+const [venflon] = await infusion();
+ok([await inAkte('infusionAendern', { id: venflon.id, version: 1, ...ZUGANG, loesung: 'Ringerfundin', beginn: b30, ende: vor(5), zeitpunkt: vor(20) }), (await dieAkte()).protokoll.filter((l) => l.art === 'infusion').map((l) => l.text).slice(1)], [200, ['Geändert: Angeschlossen: nichts → Ringerfundin', 'Stopp: i.v. Unterarm links, Ringerfundin, nach 25 min']], 'Infusion angeschlossen und Stopp nachgetragen');
+ok([(await inAkte('infusionNeu', { ...ZUGANG, seite: '' }))[0], (await inAkte('infusionNeu', { ...ZUGANG, ort: 'Sonstiges' }))[0], (await inAkte('infusionNeu', { ...ZUGANG, zugang: 'x' }))[0], (await inAkte('infusionNeu', { ...ZUGANG, loesung: 'Bier' }))[0], (await inAkte('infusionBeenden', { id: venflon.id }))[0]], [400, 400, 400, 400, 409], 'Unvollständige Infusionen abgelehnt');
+ok([await inAkte('infusionNeu', { zugang: 'i.o.', ort: 'Tibia', seite: 'links', loesung: 'NaCl 0.9%' }), await inAkte('infusionNeu', { zugang: 'i.o.', ort: 'Sonstiges', ort_text: 'Brustbein', loesung: 'Glucose 5%', beginn: vor(3), ende: vor(2) }), (await infusion()).map((g) => g.seite).includes('')], [200, 200, true], 'Sonstiger Ort braucht keine Seite');
+ok([await inAkte('allergien', { allergien: 'Keine.' }), (await kranker(akten)).allergien, await inAkte('allergien', { allergien: 'Keine Milch' }), (await kranker(akten)).allergien], [200, '', 200, 'Keine Milch'], '«keine» gilt als keine bekannt und nicht als Allergie');
+
+ok([await inAkte('sauerstoffNeu', { art: 'Nasenbrille', liter: '2' }), (await nfzTue('sauerstoffBeenden', { patientId: messung, id: (await o2())[0].id }))[0], await inAkte('entlassen', { grundId: HEIM }), (await dieAkte()).patient.geschlossen === (await o2()).find((g) => g.art === 'Nasenbrille').ende, (await dieAkte()).protokoll.slice(-3).map((l) => l.text), (await inAkte('sauerstoffNeu', MASKE))[0]],
+  [200, 409, 200, true, ['Bei der Entlassung noch vorhanden: Nasenbrille, 2 l/min', 'Bei der Entlassung noch vorhanden: i.o. Tibia links, NaCl 0.9%', 'Behandelt / entlassen'], 409], 'Entlassung hält fest, was noch läuft, danach ist nichts mehr änderbar');
+ok([await inAkte('uebergabeprotokoll', { an: 'Rettung Test', ziel: '', text: 'stabil' }), (await dieAkte()).protokoll.at(-1).text, (await dieAkte()).besuche.map((b) => b.anliegen), (await call('nfz/uebergabeprotokoll', { cookie: ez, body: { patientId: akten } })).status, (await inAkte('uebergabeprotokoll', { an: 'x'.repeat(301) }))[0]],
+  [200, 'Übergabeprotokoll erstellt für Rettung Test · stabil', ['Atemnot'], 403, 400], 'Übergabeprotokoll wird festgehalten, auch nach der Entlassung');
+ok([await db('els_ez', 'ez_dev', 'SELECT * FROM medizin.infusion'), await db('els_nfz', 'nfz_dev', 'DELETE FROM medizin.infusion'), await db('els_ez', 'ez_dev', 'SELECT * FROM medizin.sauerstoff'), await db('els_admin', 'stamm_dev', 'SELECT * FROM medizin.sauerstoff'), await db('els_nfz', 'nfz_dev', 'DELETE FROM medizin.sauerstoff'), await db('els_nfz', 'nfz_dev', "UPDATE medizin.bild SET typ='application/pdf'")], ['42501', '42501', '42501', '42501', '42501', '42501'], 'DB: Sauerstoff und Infusion nur für das Notfallzentrum und nicht löschbar');
+
 // Armband: was USB-Leser je nach Einstellung und Tastaturbelegung liefern
 ok(['04A1B2C3D4E5F6', '04a1b2c3d4e5f6\n', '04:A1:B2:C3:D4:E5:F6', '04éA1éB2éC3éD4éE5éF6', "04'A1'B2'C3'D4'E5'F6"].map((x) => liesBand(x).uid), Array(5).fill('04A1B2C3D4E5F6'), 'Bandnummer wird in allen Schreibweisen erkannt');
 ok([['', 'zuerst'], ['04A1B2C3', 'kurze'], ['1304579823465718', 'Dezimalzahl'], ['F6E5D4C3B2A104', 'rückwärts'], ['04A1B2C3D4E5F604A1', 'wurden 18'], ['Hallo', 'keine Armbandnummer']].map(([x, wort]) => !liesBand(x).uid && liesBand(x).fehler.includes(wort)), Array(6).fill(true), 'Falsches Format wird benannt');
@@ -554,6 +608,40 @@ const abweichung = (z, punkt) => {
 };
 ok([abweichung(17, [8.301211, 46.502822]), abweichung(18, [8.3055, 46.4990]), abweichung(13, [8.29, 46.51])], [['1', true], ['0.5', true], ['10', true]], 'Kacheln des Lagerplans landen auf den Pixel genau');
 ok(plane({ z: 17, x: 0, y: 0 }, stufen).kacheln, [], 'Ausserhalb des Lagerplatzes wird nichts geladen');
+
+// Cevi.DB-Login: Rollen aus den Gruppen, sichere Ruecksprungadressen
+const zuordnungen = [{ rolle: 'nfz', gruppe_id: 7, cevidb_rolle: '' }, { rolle: 'ez', gruppe_id: 8, cevidb_rolle: 'Leitung' }, { rolle: 'leitung', gruppe_id: 8, cevidb_rolle: '' }];
+const rolle = (group_id, role_name) => ({ group_id, role_name });
+ok(rollenAus([rolle(7, 'Mitglied')], zuordnungen), ['nfz'], 'Zuordnung ohne Cevi.DB-Rolle gilt für alle in der Gruppe');
+ok(rollenAus([rolle(8, 'Mitglied')], zuordnungen), ['leitung'], 'Zuordnung mit Cevi.DB-Rolle nur für diese Rolle');
+ok(rollenAus([rolle(8, 'Leitung'), rolle(7, 'Mitglied')], zuordnungen), ['ez', 'leitung', 'nfz'], 'Mehrere Rollen zur Wahl');
+ok(rollenAus([rolle(9, 'Mitglied')], zuordnungen, [9]), ['admin'], 'Gruppe aus CEVIDB_GROUP_ADMIN wird Administration');
+ok(rollenAus(undefined, zuordnungen), [], 'Profil ohne Rollen gibt keinen Zugang');
+ok(['/foto', '//boese.ch', '/\\boese.ch', 'https://boese.ch', undefined].map(ziel), ['/foto', '/', '/', '/', '/'], 'Nach dem Login nur auf Seiten des ELS');
+ok(['/\t/boese.ch', '/.//boese.ch', '/\n//boese.ch', '/a/..//boese.ch', '/behandlung/12', '/rapport?tag=2027-07-20'].map(ziel), ['/', '/', '/', '/', '/behandlung/12', '/rapport?tag=2027-07-20'], 'Auch versteckte fremde Adressen abgelehnt, Unterseiten bleiben erhalten');
+ok([gescheitert('/behandlung/12', 'fehler'), gescheitert('/rapport?tag=2027-07-20', 'abgebrochen'), gescheitert(undefined, 'abgebrochen')], ['/behandlung/12?anmeldung=fehler', '/rapport?tag=2027-07-20&anmeldung=abgebrochen', '/?anmeldung=abgebrochen'], 'Missglückte Anmeldung führt zur geöffneten Seite zurück');
+
+// Adressen der Module
+ok(['#aufnahme', '#behandlung', '#behandlung/12', '#behandlung/x', '#lagerapotheke', '#raeume', '#', '', '#constructor', '#//boese.ch'].map(vonFrueher), ['/notfallzentrum', '/behandlung', '/behandlung/12', '/behandlung', '/lagerapotheke', '/admin/raeume', null, null, null, null], 'Alte Lesezeichen führen auf die neue Adresse');
+ok(['/behandlung/12', '/behandlung', '/behandlung/0', '/behandlung/-1', '/behandlung/12x', '/behandlung/99999999999'].map(nummer), [12, null, null, null, null, null], 'Nummer aus der Adresse');
+ok([passt('/behandlung/12', 'nfz'), passt('/behandlung/12', 'ez'), passt('/einsatzzentrale', 'leitung'), passt('/admin', 'nfz'), passt('/', 'nfz')], [true, false, true, false, true], 'Welche Rolle zu welcher Adresse gehört');
+const seite = async (pfad) => (await fetch(`${BASE}${pfad}`)).status;
+ok(await Promise.all(['/', '/einsatzzentrale', '/einsatzzentrale/12', '/karte', '/wallboard', '/rapport', '/notfallzentrum', '/behandlung', '/behandlung/12', '/lagerapotheke', '/uebergabe', '/uebergabe/12', '/foto', '/admin', '/admin/raeume', '/anleitung'].map(seite)), Array(16).fill(200), 'Jede Adresse lässt sich direkt öffnen');
+ok(await Promise.all(['/gibtesnicht', '/notfallzentrum/12', '/behandlung/12/x'].map(seite)), [404, 404, 404], 'Unbekannte Adressen gibt es nicht');
+
+// Rolle wechseln: nur unter den eigenen Rollen, ohne die Anmeldung zu verlaengern
+const wechsel = (cookie, rolle) => call('login/rolle', { cookie, body: { rolle } });
+const ich = async (cookie) => (await call('me', { cookie })).data;
+process.env.SESSION_SECRET ??= 'nur-lokal'; // wie in docker-compose.yml
+const sitzung = (person, sekunden) => `els=${createSession(person, sekunden)}`;
+const beideRollen = sitzung({ name: 'Bea Beide', rolle: 'ez', rollen: ['ez', 'nfz'] }, 600), nachher = sitzungAus(await fetch(`${BASE}/api/login/rolle`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: beideRollen }, body: '{"rolle":"nfz"}' }));
+ok([(await call('ez/lage', { cookie: beideRollen })).status, (await call('nfz/uebersicht', { cookie: beideRollen })).status], [200, 403], 'Mehrere Rollen: es gilt nur die aktive');
+ok([(await call('ez/lage', { cookie: nachher })).status, (await call('nfz/uebersicht', { cookie: nachher })).status, (await ich(nachher)).name], [403, 200, 'Bea Beide'], 'Nach dem Wechsel gilt nur die neue Rolle');
+ok((await ich(nachher)).bis <= (await ich(beideRollen)).bis, true, 'Ein Wechsel verlängert die Anmeldung nicht');
+ok([(await wechsel(beideRollen, 'admin')).status, (await wechsel(nachher, 'leitung')).status, (await wechsel(beideRollen, 'constructor')).status, (await wechsel(undefined, 'ez')).status], [403, 403, 403, 401], 'Kein Wechsel zu einer fremden Rolle und nicht ohne Anmeldung');
+ok([(await ich(sitzung({ name: 'Nur EZ', rolle: 'ez' }))).rollen, (await wechsel(sitzung({ name: 'Nur EZ', rolle: 'ez' }), 'nfz')).status], [['ez'], 403], 'Wer nur eine Rolle hat, kann nicht wechseln');
+ok((await call('me', { cookie: `${beideRollen}x` })).data.rolle, undefined, 'Veränderte Sitzung gilt nicht');
+ok((await call('status')).data, { status: 'ok' }, 'Status meldet die Datenbank');
 
 // Journal: Seiten und Administration
 const blatt = async (rest, cookie = ez) => (await call(`ez/journal?${rest}`, { cookie })).data;
@@ -602,7 +690,7 @@ const loesche = (c, rest, cookie = admin) => call('admin/datenLoeschen', { cooki
 ok([(await call('admin/loeschcode', { cookie: ez, body: { umfang: 'alles' } })).status, (await loesche({ id: 'x', code: 'x' }, {}, ez)).status], [403, 403], 'EZ kann keine Daten löschen');
 const vorher = (await lageEz()).einsaetze.length;
 let c = await code('einsatzdaten');
-ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 13, 2], 'Umfang wird vor dem Löschen angezeigt');
+ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 14, 2], 'Umfang wird vor dem Löschen angezeigt');
 ok([(await loesche(c, { code: 'FALSCH' })).status, (await loesche(c)).status], [400, 409], 'Falscher Code löscht nichts und verbraucht den Code');
 ok((await loesche(await code('einsatzdaten'), { verstanden: undefined })).status, 400, 'Ohne Bestätigung wird nichts gelöscht');
 const andere = (await call('login', { body: { name: 'Andere Admin', rolle: 'admin' } })).cookie;

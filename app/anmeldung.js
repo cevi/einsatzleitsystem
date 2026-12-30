@@ -7,14 +7,48 @@ import { api, felder } from './daten.js';
 export function useMe() {
   const [me, setMe] = useState(null);
   const laden = () => api('me').then(setMe);
-  useEffect(() => { laden(); }, []);
+  // Ist der Server beim Oeffnen gerade nicht da, soll z.B. das Wallboard nicht leer bleiben
+  useEffect(() => {
+    let t;
+    const versuche = () => laden().catch(() => { t = setTimeout(versuche, 3000); });
+    versuche();
+    return () => clearTimeout(t);
+  }, []);
   return [me, laden];
 }
 
-export const Anmeldung = ({ me, laden, rolle }) => <main className="zwei"><section><h2>Anmeldung (Entwicklung)</h2>
-  {me.devLogin ? <form onSubmit={async (e) => { await api('login', felder(e)); laden(); }}>
-    <input name="name" placeholder="Name" aria-label="Name" required />
-    <select name="rolle" aria-label="Rolle" defaultValue={rolle}>{Object.entries(ROLLEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-    <button className="haupt">Anmelden</button>
-  </form> : <p>Cevi.DB-Login ist noch nicht eingerichtet.</p>}
-</section></main>;
+const HINWEIS = {
+  'keine-rolle': 'Deine Rollen in der Cevi.DB geben keinen Zugang zum Einsatzleitsystem. Die Administration ordnet Gruppen den Rollen zu.',
+  abgebrochen: 'Die Anmeldung wurde abgebrochen oder ist abgelaufen.',
+  fehler: 'Die Cevi.DB hat die Anmeldung nicht bestätigt. Bitte nochmals versuchen.',
+};
+
+/** `rollen`: was die geoeffnete Seite braucht, das wird vorgeschlagen. `laden` erhaelt die gewaehlte Rolle. */
+export function Anmeldung({ me, laden, rollen = [] }) {
+  const [hinweis, setHinweis] = useState('');
+  const [fehler, setFehler] = useState('');
+  useEffect(() => {
+    const url = new URL(location.href);
+    setHinweis(HINWEIS[url.searchParams.get('anmeldung')] ?? '');
+    if (url.searchParams.has('anmeldung')) { url.searchParams.delete('anmeldung'); history.replaceState(null, '', url); }
+  }, []);
+  const waehle = (r) => api('login/rolle', { rolle: r }).then(() => laden(r), (e) => setFehler(e.message));
+
+  if (me.wahl) return <main className="zwei"><section><h2>Rolle wählen</h2>
+    <p>Angemeldet als {me.wahl.name}. Mit welcher Rolle arbeitest du?</p>
+    {me.wahl.rollen.toSorted((a, b) => rollen.includes(b) - rollen.includes(a)).map((r) => <button key={r} className={!me.wahl.rollen.some((x) => rollen.includes(x)) || rollen.includes(r) ? 'haupt' : ''} onClick={() => waehle(r)}>{ROLLEN[r]}</button>)}
+    {fehler && <p className="fehler">{fehler}</p>}
+  </section></main>;
+
+  return <main className="zwei"><section><h2>Anmeldung</h2>
+    {hinweis && <p className="fehler">{hinweis}</p>}
+    {me.cevidb && <p><button className="haupt" onClick={() => { location.href = `/api/auth/signin/cevi-db?zurueck=${encodeURIComponent(location.pathname + location.search)}`; }}>Mit Cevi.DB anmelden</button></p>}
+    {me.devLogin && <form onSubmit={async (e) => { const f = felder(e); await api('login', f); laden(f.rolle); }}>
+      <h3>Entwicklung</h3>
+      <input name="name" placeholder="Name" aria-label="Name" required />
+      <select name="rolle" aria-label="Rolle" defaultValue={rollen[0]}>{Object.entries(ROLLEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      <button className="haupt">Anmelden</button>
+    </form>}
+    {!me.cevidb && !me.devLogin && <p>Die Anmeldung über die Cevi.DB ist auf diesem Server nicht eingerichtet.</p>}
+  </section></main>;
+}

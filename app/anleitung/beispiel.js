@@ -1,9 +1,12 @@
 import { liesBand } from '../../lib/band.js';
 import { Fehler } from '../../lib/fehler.js';
 import { liesFormular } from '../../lib/formular.js';
-import { einsatzId } from '../../lib/konstanten.js';
+import { einsatzId, uebergabetext } from '../../lib/konstanten.js';
 import { liesGabe, normal, suchwoerter } from '../../lib/medikament.js';
 import { antworttext, ergaenze, liesNotruf } from '../../lib/notruf.js';
+import { liesAllergien, liesSampler, samplerstand } from '../../lib/sampler.js';
+import { GABEN, beendeteGabe, beiEntlassung, geaenderteGabe, neueGabe } from '../../lib/gaben.js';
+import { liesZeitpunkt } from '../../lib/zeit.js';
 import ARZNEIMITTEL from './arzneimittel.json' with { type: 'json' };
 import START from './stammdaten.json' with { type: 'json' };
 
@@ -13,7 +16,7 @@ import START from './stammdaten.json' with { type: 'json' };
  */
 export function beispielserver(rolle, name) {
   const s = structuredClone(START);
-  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], bilder: {}, zuordnungen: [], eigeneLogos: [], lager: [], verbindung: null,
+  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], sauerstoff: [], infusion: [], dateien: [], bilder: {}, zuordnungen: [], eigeneLogos: [], lager: [], verbindung: null,
     personen: [{ uid: '04A1B2C3D4E5F6', name: 'Anna Muster', geburtsdatum: '2012-04-03T00:00:00.000Z', hof: 'Testhof Nord' }, { uid: '04112233445566', name: 'Beat Beispiel', geburtsdatum: '2004-11-20T00:00:00.000Z', hof: 'Testhof Süd' }] });
   for (const [n, typ] of [['Sani 1', 1], ['Sani 2', 1], ['Security 1', 2], ['Security 2', 2], ['Feuerwehr 1', 3]]) s.einheiten.push({ id: s.einheiten.length + 1, name: n, typ_id: typ, status_id: s.einstellung.status_abschluss, einsatz_id: null });
   let vor = 0; // Minuten in der Vergangenheit, nur waehrend die Ausgangslage entsteht
@@ -21,7 +24,7 @@ export function beispielserver(rolle, name) {
   const neu = (liste, werte) => { const x = { id: Math.max(0, ...liste.map((y) => y.id)) + 1, ...werte }; liste.push(x); return x; };
   const von = (liste, id) => { const x = liste.find((y) => y.id === Number(id)); if (!x) throw new Fehler(404, 'Nicht gefunden'); return x; };
   const journal = (einsatz_id, text, automatisch = true) => neu(s.journal, { zeit: jetzt(), autor: name, einsatz_id, text, automatisch });
-  const protokoll = (patient_id, art, text, rest) => neu(s.protokoll, { patient_id, zeit: jetzt(), autor: name, art, text, werte: null, medikament: null, bild_id: null, entfernt: null, ...rest });
+  const protokoll = (patient_id, art, text, rest) => neu(s.protokoll, { patient_id, zeit: jetzt(), autor: name, art, text, werte: null, medikament: null, bild_id: null, entfernt: null, geschehen: null, ...rest });
   const status = (u) => von(s.status, u.status_id);
 
   const disponiere = (einsatz, id) => {
@@ -40,7 +43,7 @@ export function beispielserver(rolle, name) {
     return `${alt?.name ?? 'Wartezimmer'} → ${raum?.name ?? 'Wartezimmer'}`;
   };
   const aufnehmen = (p, anmeldung, text, anliegen) => {
-    neu(s.besuche, { patient_id: p.id, anliegen });
+    neu(s.besuche, { patient_id: p.id, zeit: jetzt(), anliegen });
     if (anmeldung) anmeldung.erledigt = true;
     protokoll(p.id, 'system', text);
     if (anmeldung?.einschaetzung) protokoll(p.id, 'einschaetzung', anmeldung.einschaetzung);
@@ -49,6 +52,23 @@ export function beispielserver(rolle, name) {
     const frueher = faelle.find((f) => f.id !== p.id && f.allergien)?.allergien;
     if (frueher) { p.allergien = frueher; protokoll(p.id, 'system', `Allergien aus früherem Fall übernommen: ${frueher}`); }
   };
+  const geschehen = (b) => ({ geschehen: liesZeitpunkt(b.zeitpunkt, von(s.patienten, b.patientId).eroeffnet)?.toISOString() ?? null });
+  const iso = (g) => ({ ...g, beginn: new Date(g.beginn).toISOString(), ende: g.ende && new Date(g.ende).toISOString() });
+  const halteFest = (typ, id, eintraege) => { for (const [text, t] of eintraege) protokoll(id, typ, text, { geschehen: t?.toISOString() ?? null }); };
+  const speichereGabe = (typ, alt, { gabe, eintraege }) => { Object.assign(alt, iso(gabe), { version: alt.version + 1 }); halteFest(typ, alt.patient_id, eintraege); };
+  const gabenaktionen = (typ) => ({
+    [`nfz/${typ}Neu`]: (b) => {
+      const { gabe, eintraege } = neueGabe(typ, b, von(s.patienten, b.patientId).eroeffnet, new Date(jetzt()));
+      halteFest(typ, b.patientId, eintraege);
+      return { id: neu(s[typ], { patient_id: b.patientId, ...iso(gabe), version: 1 }).id };
+    },
+    [`nfz/${typ}Aendern`]: (b) => {
+      const alt = von(s[typ], b.id);
+      if (alt.version !== b.version) throw new Fehler(409, 'Das wurde inzwischen geändert, bitte neu öffnen');
+      speichereGabe(typ, alt, geaenderteGabe(typ, alt, b, von(s.patienten, b.patientId).eroeffnet));
+    },
+    [`nfz/${typ}Beenden`]: (b) => { const alt = von(s[typ], b.id); speichereGabe(typ, alt, beendeteGabe(typ, alt)); },
+  });
   const mittel = (b) => (b.lagerId ? von(s.lager, b.lagerId) : ARZNEIMITTEL.liste.find((a) => a.id === b.arzneimittelId));
   const lagerliste = () => s.lager.toSorted((a, b) => a.name.localeCompare(b.name));
   const fall = (p) => ({ ...p, anlass: s.besuche.find((b) => b.patient_id === p.id && b.anliegen)?.anliegen ?? p.anliegen, letzter_eintrag: s.protokoll.findLast((l) => l.patient_id === p.id)?.id });
@@ -153,7 +173,7 @@ export function beispielserver(rolle, name) {
     'nfz/verlegen': (b) => { const p = von(s.patienten, b.patientId); protokoll(p.id, 'system', raumwechsel(p, b.raumId)); },
     'nfz/raumstatus': (b) => { von(s.raeume, b.raumId).status_id = Number(b.statusId); },
     'nfz/allergien': (b) => {
-      const p = von(s.patienten, b.patientId), neu = b.allergien.trim(), name = (a) => (a == null ? 'noch nicht erfasst' : a || 'keine bekannt');
+      const p = von(s.patienten, b.patientId), neu = liesAllergien(b.allergien), name = (a) => (a == null ? 'noch nicht erfasst' : a || 'keine bekannt');
       protokoll(p.id, 'system', p.allergien === neu ? `Allergien bestätigt: ${name(neu)}` : `Allergien: ${name(p.allergien)} → ${name(neu)}`);
       p.allergien = neu;
     },
@@ -165,17 +185,27 @@ export function beispielserver(rolle, name) {
     'nfz/lagerSpeichern': (b) => { Object.assign(von(s.lager, b.id), { staerke: b.staerke ?? '', bemerkung: b.bemerkung ?? '', vorraetig: Boolean(b.vorraetig), geaendert: jetzt() }); },
     'nfz/lagerEntfernen': (b) => { s.lager.splice(s.lager.indexOf(von(s.lager, b.id)), 1); },
     'nfz/eintrag': (b) => {
-      if (b.lagerId || b.arzneimittelId) { const { text, medikament } = liesGabe(mittel(b), b); return void protokoll(b.patientId, b.art, text, { medikament }); }
-      if (b.art !== 'vitalwerte') return void protokoll(b.patientId, b.art, b.text);
+      if (b.lagerId || b.arzneimittelId) { const { text, medikament } = liesGabe(mittel(b), b); return void protokoll(b.patientId, b.art, text, { medikament, ...geschehen(b) }); }
+      if (b.art !== 'vitalwerte') return void protokoll(b.patientId, b.art, b.text, geschehen(b));
       const werte = s.vitalfelder.filter((f) => b.werte[f.id]?.trim()).map(({ id, name: n, typ, einheit }) => ({ name: n, typ, einheit, wert: b.werte[id].trim().replace(',', '.') }));
-      protokoll(b.patientId, b.art, werte.map((w) => `${w.name} ${w.wert} ${w.einheit}`.trim()).join(' · '), { werte });
+      protokoll(b.patientId, b.art, werte.map((w) => `${w.name} ${w.wert} ${w.einheit}`.trim()).join(' · '), { werte, ...geschehen(b) });
     },
-    'nfz/foto': (b) => { protokoll(b.patientId, 'foto', b.text?.trim() || 'Ohne Beschreibung'); return { id: 1 }; },
+    'nfz/sampler': (b) => {
+      const p = von(s.patienten, b.patientId), { werte, text, allergien } = liesSampler(b, samplerstand(s.protokoll.filter((l) => l.patient_id === p.id)), p.allergien);
+      if (allergien !== undefined) p.allergien = allergien;
+      protokoll(p.id, 'sampler', text, { werte, ...geschehen(b) });
+    },
+    ...Object.assign({}, ...Object.keys(GABEN).map(gabenaktionen)),
+    'nfz/uebergabeprotokoll': (b) => { protokoll(b.patientId, 'uebergabe', uebergabetext(b), geschehen(b)); },
+    'nfz/dokument': (b) => { const { id } = neu(s.dateien, {}); protokoll(b.patientId, 'dokument', b.text?.trim() || 'Ohne Beschreibung', { bild_id: id, ...geschehen(b) }); return { id }; },
+    'nfz/foto': (b) => { protokoll(b.patientId, 'foto', b.text?.trim() || 'Ohne Beschreibung', geschehen(b)); return { id: 1 }; },
     'nfz/entlassen': (b) => {
       const p = von(s.patienten, b.patientId), grund = von(s.entlassungsgruende, b.grundId);
+      const geschlossen = jetzt();
+      for (const typ of Object.keys(GABEN)) for (const g of s[typ].filter((x) => x.patient_id === p.id && !x.ende)) speichereGabe(typ, g, beiEntlassung(typ, g, new Date(geschlossen)));
       protokoll(p.id, 'uebergabe', [grund.name, b.text?.trim()].filter(Boolean).join(': '));
       if (p.raum_id) raumwechsel(p, null);
-      Object.assign(p, { geschlossen: jetzt(), entlassungsgrund_id: grund.id });
+      Object.assign(p, { geschlossen, entlassungsgrund_id: grund.id });
     },
     'nfz/grundKorrigieren': (b) => {
       const p = von(s.patienten, b.patientId), alt = von(s.entlassungsgruende, p.entlassungsgrund_id), grund = von(s.entlassungsgruende, b.grundId);
@@ -199,7 +229,8 @@ export function beispielserver(rolle, name) {
   const antworte = (pfad, body) => {
     const [ort, frage] = pfad.split('?'), [bereich, aktion, id] = ort.split('/');
     if (body) { if (!tun[ort]) throw new Fehler(404, `Im Beispiel nicht vorhanden: ${ort}`); return tun[ort](body) ?? {}; }
-    if (aktion === 'akte') return { patient: von(s.patienten, id), protokoll: s.protokoll.filter((l) => l.patient_id === Number(id)) };
+    if (aktion === 'akte') return { patient: von(s.patienten, id), ...Object.fromEntries(['sauerstoff', 'infusion', 'besuche'].map((k) => [k, s[k].filter((x) => x.patient_id === Number(id))])),
+      protokoll: s.protokoll.filter((l) => l.patient_id === Number(id)).sort((a, b) => new Date(a.geschehen ?? a.zeit) - new Date(b.geschehen ?? b.zeit) || a.id - b.id) };
     if (!lesen[ort]) throw new Fehler(404, `Im Beispiel nicht vorhanden: ${bereich}/${aktion}`);
     return lesen[ort](new URLSearchParams(frage));
   };

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { PRIOS, ROLLEN, STANDARDFELDER } from '../lib/konstanten.js';
+import { Link } from './adresse.js';
 import { felder, useDaten } from './daten.js';
 import { Icon } from './lucide.js';
 import { Sortierbar } from './sortierbar.js';
@@ -35,17 +36,11 @@ const MENUE = [
 ];
 const SEITEN = MENUE.flatMap(([, seiten]) => seiten);
 
-export default function Admin() {
+/** `wahl`: Seite aus der Adresse, z.B. /admin/raeume. */
+export default function Admin({ wahl }) {
   const [d, sende, meldung] = useDaten('admin/stammdaten');
   const [erfolg, setErfolg] = useState('');
-  const [wahl, setWahl] = useState('einheiten');
-  // Seite steht in der Adresse, damit sie nach dem Neuladen bleibt
-  useEffect(() => {
-    const lies = () => { setWahl(location.hash.slice(1)); setErfolg(''); };
-    lies();
-    addEventListener('hashchange', lies);
-    return () => removeEventListener('hashchange', lies);
-  }, []);
+  useEffect(() => setErfolg(''), [wahl]);
   if (!d) return <p>{meldung || 'Lade …'}</p>;
   const tue = async (aktion, body, text = 'Gespeichert.') => {
     setErfolg('');
@@ -56,7 +51,7 @@ export default function Admin() {
   const [aktiv, titel, , Seite] = SEITEN.find(([id]) => id === wahl) ?? SEITEN[0];
   return <div className="verwaltung">
     <nav aria-label="Administration">{MENUE.map(([gruppe, seiten]) => <div key={gruppe}><h2>{gruppe}</h2>
-      {seiten.map(([id, name, icon]) => <a key={id} href={`#${id}`} aria-current={id === aktiv ? 'page' : undefined}><Icon name={icon} /> {name}</a>)}</div>)}</nav>
+      {seiten.map(([id, name, icon]) => <Link key={id} zu={`/admin/${id}`} aria-current={id === aktiv ? 'page' : undefined}><Icon name={icon} /> {name}</Link>)}</div>)}</nav>
     <div className="inhalt">
       {meldung ? <div className="fehler" role="alert">{meldung}</div> : erfolg && <div className="erfolg" role="status">{erfolg}</div>}
       <section key={aktiv}><h2>{titel}</h2><Seite d={d} tue={tue} /></section>
@@ -317,7 +312,8 @@ function Entlassungsgruende({ d, tue }) {
 
 function Rollen({ d, tue }) {
   return <>
-    <div className="hinweis"><b>Noch ohne Wirkung:</b> Die Zuordnung greift erst, wenn der Login über die Cevi.DB eingebaut ist. Bis dahin wählt man die Rolle beim Anmelden frei.</div>
+    <div className="hinweis">Eine Änderung gilt ab der nächsten Anmeldung. Wer bereits angemeldet ist, behält seine Rolle bis zum Abmelden, höchstens 12 Stunden.
+      Die Gruppen in <code>CEVIDB_GROUP_ADMIN</code> auf dem Server erhalten immer die Administration, auch ohne Eintrag hier.</div>
     <p>Wer in der Cevi.DB einer dieser Gruppen angehört, erhält die Rolle im Einsatzleitsystem. Die Gruppen-ID steht in der Adresse der Gruppe, zum Beispiel db.cevi.ch/groups/<b>1234</b>.
       Mit einer Cevi.DB-Rolle (z.B. «Mitglied») gilt die Zuordnung nur für Personen mit genau dieser Rolle in der Gruppe, sonst für alle.</p>
     {Object.entries(ROLLEN).map(([rolle, name]) => <div key={rolle} className="block"><h3>{name}</h3>

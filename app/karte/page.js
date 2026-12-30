@@ -3,11 +3,16 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { einsatzId as nr } from '../../lib/konstanten.js';
 import { Kopf } from '../kopf.js';
+import { Zugang } from '../zugang.js';
 import { lagerplan } from './lagerplan.js';
 
 const LAGERPLATZ = [8.301211, 46.502822]; // wie in conveniat-webpage
 
-export default function Karte() {
+export default function Seite() {
+  return <Zugang titel="Lagekarte" hilfe="ez/karte" rollen={['ez', 'leitung']}><Karte /></Zugang>;
+}
+
+function Karte() {
   const box = useRef(null);
   const karte = useRef(null);
   const marker = useRef([]);
@@ -22,7 +27,7 @@ export default function Karte() {
   const laden = useCallback(async () => {
     try {
       const res = await fetch('/api/ez/lage');
-      if (!res.ok) { setLage(null); return setMeldung('Bitte im Hauptfenster als Einsatzzentrale oder Leitung anmelden.'); }
+      if (!res.ok) { setLage(null); return setMeldung('Abgemeldet oder mit einer anderen Rolle angemeldet. Bitte diese Seite neu laden.'); }
       setLage(await res.json()); setMeldung('');
     } catch { setMeldung('Keine Verbindung zum Server. Karte ist veraltet.'); }
   }, []);
