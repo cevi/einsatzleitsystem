@@ -15,6 +15,10 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY db ./db
 COPY scripts/start.sh ./scripts/start.sh
+# Der Dienst arzneimittel laeuft neben dem Server und fehlt darum in der Ausgabe von Next. Der Aufruf bricht den Build ab, wenn ihm etwas fehlt
+COPY scripts/arzneimittel.mjs ./scripts/arzneimittel.mjs
+COPY lib ./lib
+RUN node -e "import('./lib/arzneimittel.js')" && node --check scripts/arzneimittel.mjs
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=3 CMD wget -qO /dev/null http://127.0.0.1:3000/api/status || exit 1

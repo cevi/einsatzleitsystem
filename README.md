@@ -30,6 +30,8 @@ Umgebungsvariablen auf dem Server:
 | `APP_URL` | Eigene Adresse, daraus folgt die Redirect-URI `<APP_URL>/api/auth/callback/cevi-db` |
 | `CEVIDB_GROUP_ADMIN` | Cevi.DB-Gruppen (Komma), die immer die Administration erhalten |
 
+Das Arzneimittelverzeichnis braucht einen zweiten Dienst mit demselben Image: Befehl `node scripts/arzneimittel.mjs`, Variable `DATABASE_URL_NFZ`, Healthcheck ausgeschaltet (der im Image prüft den Webserver). Ohne ihn bleibt die Suche nach Medikamenten auf die Lagerapotheke beschränkt.
+
 `GET /api/status` prüft die Verbindung zur Datenbank und dient als Healthcheck.
 
 ## Anmeldung über die Cevi.DB

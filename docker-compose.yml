@@ -30,6 +30,7 @@ services:
   arzneimittel:
     build: .
     command: node scripts/arzneimittel.mjs
+    healthcheck: { disable: true } # der aus dem Image prueft den Webserver, den es hier nicht gibt
     environment: { DATABASE_URL_NFZ: "postgres://els_nfz:nfz_dev@db:5432/els" }
     depends_on: { db: { condition: service_healthy }, migration: { condition: service_completed_successfully } }
 # Behaelt Stammdaten und Einsaetze auch nach "docker compose down"; "down -v" loescht sie.
