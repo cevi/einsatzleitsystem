@@ -29,8 +29,9 @@ Umgebungsvariablen auf dem Server:
 | `HITOBITO_BASE_URL`, `CEVI_DB_CLIENT_ID`, `CEVI_DB_CLIENT_SECRET` | OAuth-Applikation in der Cevi.DB |
 | `APP_URL` | Eigene Adresse, daraus folgt die Redirect-URI `<APP_URL>/api/auth/callback/cevi-db` |
 | `CEVIDB_GROUP_ADMIN` | Cevi.DB-Gruppen (Komma), die immer die Administration erhalten |
+| `ARZNEIMITTEL_ABGLEICH` | `0` schaltet das Laden des Arzneimittelverzeichnisses aus, sonst weglassen |
 
-Das Arzneimittelverzeichnis braucht einen zweiten Dienst mit demselben Image: Befehl `node scripts/arzneimittel.mjs`, Variable `DATABASE_URL_NFZ`, Healthcheck ausgeschaltet (der im Image prüft den Webserver). Ohne ihn bleibt die Suche nach Medikamenten auf die Lagerapotheke beschränkt.
+Das Arzneimittelverzeichnis lädt derselbe Container von selbst. Er braucht dafür ausgehend HTTPS zu `ogd.swissmedic.cloud`. Ohne Verzeichnis bleibt die Suche nach Medikamenten auf die Lagerapotheke beschränkt.
 
 `GET /api/status` prüft die Verbindung zur Datenbank und dient als Healthcheck.
 
@@ -50,7 +51,7 @@ Zuerst als Administration unter «Notfallzentrum» die Räume anlegen. Danach la
 Der Empfang arbeitet auf «Aufnahme und Räume», die Behandlung auf der Seite daneben.
 
 Die Lagerapotheke führt das Notfallzentrum selbst auf der gleichnamigen Seite. Bei der Abgabe steht sie zuoberst, darunter alle zugelassenen Arzneimittel der Schweiz.
-Dieses Verzeichnis holt der Dienst `arzneimittel` von selbst bei Swissmedic (offene Daten, monatlich neu, Prüfung alle 12 Stunden). Er braucht dafür Internet zu `ogd.swissmedic.cloud`; ohne Verbindung gilt der letzte Stand. Von Hand: `docker compose run --rm arzneimittel node scripts/arzneimittel.mjs --einmal`
+Dieses Verzeichnis holt der Container `web` von selbst bei Swissmedic (offene Daten, monatlich neu, Prüfung alle 12 Stunden). Er braucht dafür Internet zu `ogd.swissmedic.cloud`; ohne Verbindung gilt der letzte Stand. Von Hand: `docker compose exec web node scripts/arzneimittel.mjs --einmal`
 
 Für den Rettungsdienst druckt der Knopf «Übergabeprotokoll …» im Fall alle Angaben auf A4.
 
@@ -82,7 +83,7 @@ Der Knopf mit Mond oder Sonne oben rechts wechselt die Ansicht. Die Wahl gilt pr
 Das Info-Symbol oben rechts öffnet die Anleitung zur aktuellen Seite, mit Filmen zu den wichtigsten Abläufen. Inhalt und Filme stehen in `lib/anleitungen.js`. Nach jeder Änderung an der Oberfläche `/anleitung/pruefung` öffnen: Die Seite spielt alle Filme durch und meldet, was nicht mehr stimmt.
 
 ## Tests
-`test/e2e.mjs` läuft gegen einen gestarteten Server mit frischer Datenbank und direktem Zugriff auf PostgreSQL (localhost:5432).
+`test/e2e.mjs` läuft gegen einen gestarteten Server mit frischer Datenbank und direktem Zugriff auf PostgreSQL (localhost:5432). Der Server muss mit `ARZNEIMITTEL_ABGLEICH=0` laufen, sonst überschreibt das echte Verzeichnis die Testdaten; das gilt auch für die Prüfung der Anleitungen.
 
 `npm run test:anleitungen` prüft die Anleitungen und braucht ebenfalls eine frische Datenbank, also nicht direkt nach `npm test`.
 

@@ -15,7 +15,7 @@ COPY --from=build /app/.next/static ./.next/static
 COPY --from=build /app/public ./public
 COPY db ./db
 COPY scripts/start.sh ./scripts/start.sh
-# Der Dienst arzneimittel laeuft neben dem Server und fehlt darum in der Ausgabe von Next. Der Aufruf bricht den Build ab, wenn ihm etwas fehlt
+# Der Abgleich der Arzneimittel laeuft neben dem Server (scripts/start.sh) und fehlt darum in der Ausgabe von Next. Der Aufruf bricht den Build ab, wenn ihm etwas fehlt
 COPY scripts/arzneimittel.mjs ./scripts/arzneimittel.mjs
 COPY lib ./lib
 RUN node -e "import('./lib/arzneimittel.js')" && node --check scripts/arzneimittel.mjs

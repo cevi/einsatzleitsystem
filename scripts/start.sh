@@ -38,4 +38,16 @@ SQL
   done
 fi
 
-exec env -u MIGRATION_DATABASE_URL -u PGHOST -u PGPORT -u PGUSER -u PGPASSWORD -u PGDATABASE node server.js
+unset MIGRATION_DATABASE_URL PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
+
+# Haelt das Arzneimittelverzeichnis neben dem Server aktuell. Eigener Prozess mit tieferer Prioritaet, damit das Einlesen den
+# Server nicht bremst; wird der Speicher knapp, trifft es ihn zuerst. Stuerzt er ab, beginnt er nach 15 Minuten von vorn.
+if [ "$ARZNEIMITTEL_ABGLEICH" != 0 ]; then
+  (
+    set +e
+    echo 1000 > /proc/self/oom_score_adj
+    while :; do nice -n 10 node scripts/arzneimittel.mjs; sleep 900; done
+  ) &
+fi
+
+exec node server.js
