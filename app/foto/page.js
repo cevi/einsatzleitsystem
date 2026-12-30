@@ -1,20 +1,17 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Anmeldung, useMe } from '../anmeldung.js';
 import { Armband } from '../armband.js';
 import { FotoErfassen } from '../bildwahl.js';
 import { api, useDaten } from '../daten.js';
 import { Kopf } from '../kopf.js';
 import { Icon } from '../lucide.js';
 import { Sichtungszeichen, anwesend, besuch, fallZu, patientId, person } from '../nfz-teile.js';
+import { Zugang } from '../zugang.js';
 
 /** Fuer das Smartphone: Armband scannen, Person pruefen, Foto machen. Zeigt nichts aus dem Protokoll. */
 export default function FotoSeite() {
-  const [me, laden] = useMe();
-  if (!me) return null;
-  return <div className="handy"><Kopf titel="Foto" hilfe="nfz/fotos">{me.rolle && <button onClick={async () => { await api('logout', {}); laden(); }}>Abmelden</button>}</Kopf>
-    {!me.rolle ? <Anmeldung me={me} laden={laden} rolle="nfz" />
-      : me.rolle !== 'nfz' ? <main className="zwei"><section><p>Fotos kann nur das Notfallzentrum erfassen.</p></section></main> : <Erfassen />}</div>;
+  return <div className="handy"><Zugang titel="Foto" hilfe="nfz/fotos" rollen={['nfz']}>
+    <Kopf titel="Foto" hilfe="nfz/fotos"><button onClick={async () => { await api('logout', {}); location.reload(); }}>Abmelden</button></Kopf><Erfassen /></Zugang></div>;
 }
 
 function Erfassen() {

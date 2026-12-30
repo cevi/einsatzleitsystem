@@ -5,6 +5,7 @@ import { GABEN } from '../lib/gaben.js';
 import { keineAllergien } from '../lib/sampler.js';
 import { EINHEITEN, WEGE } from '../lib/medikament.js';
 import { uhrKurz } from '../lib/zeit.js';
+import { Link } from './adresse.js';
 import { Mittel, Mittelsuche } from './arzneimittel.js';
 import { Armband } from './armband.js';
 import { FotoErfassen } from './bildwahl.js';
@@ -37,7 +38,7 @@ export default function Behandlung({ d, tue, oeffnen, fallId, anmeldung, setAnme
     <aside>
       <section><h2>Patienten</h2>
         <Armband key={band.nummer} className="aufnahme" label="Fall über Armband öffnen" autoFocus={!fallId || band.nummer > 0} onBand={lies} />
-        {band.unbekannt && <p className="hinweis" role="alert">Zu diesem Armband gibt es keinen Fall. Bitte zuerst <a href="#aufnahme">aufnehmen</a>.</p>}
+        {band.unbekannt && <p className="hinweis" role="alert">Zu diesem Armband gibt es keinen Fall. Bitte zuerst <Link zu="/notfallzentrum">aufnehmen</Link>.</p>}
         {!gruppen.length && <p>Niemand da.</p>}
         {gruppen.map(([id, name, leute]) => <div key={id} className="gruppe"><h3>{name}</h3>{leute.map(zeile)}</div>)}
       </section>
@@ -73,7 +74,7 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
   return <div className="akte">
     <section className="aktenkopf">
       <div className="einsatzkopf"><h2>{!p.geschlossen && <Sichtungszeichen x={p} d={d} />} {p.name} <small>{patientId(p.id)}</small></h2>
-        <div className="zeile"><button onClick={() => window.open(`/uebergabe#${id}`, '_blank')} title="Für den Rettungsdienst, zum Ausdrucken"><Icon name="printer" /> Übergabeprotokoll …</button><button onClick={() => oeffnen(null)}>Schliessen</button></div></div>
+        <div className="zeile"><button onClick={() => window.open(`/uebergabe/${id}`, '_blank')} title="Für den Rettungsdienst, zum Ausdrucken"><Icon name="printer" /> Übergabeprotokoll …</button><button onClick={() => oeffnen(null)}>Schliessen</button></div></div>
       <p>{[person(p), besuch(p)].filter(Boolean).join(' · ')}</p>
       <Allergien key={`${p.allergien}`} x={p} schreibe={schreibe} />
       {!p.geschlossen && <div className="aktenort"><Sichtung x={p} d={d} tue={tue} />

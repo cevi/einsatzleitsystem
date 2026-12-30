@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 const version = readFile('.next/BUILD_ID', 'utf8').catch(() => 'entwicklung');
 
 const session = (req) => readSession(req.cookies.get('els')?.value);
-const anmelden = (req, name, rolle, cevidb) => cookie(req, 'els', createSession(name, rolle, cevidb), { sekunden: SITZUNG });
+const anmelden = (req, person, sekunden = SITZUNG) => cookie(req, 'els', createSession(person, sekunden), { sekunden });
 const weiter = (pfad, ...cookies) => new Response(null, { status: 303, headers: [['location', pfad], ...cookies.map((c) => ['set-cookie', c])] });
 
 /** Jeder Aufruf nennt die Rollen, die ihn duerfen. */
@@ -44,7 +44,7 @@ async function handle(req, ctx) {
     }
     if (bereich === 'me') {
       const s = session(req);
-      if (s) return Response.json(s);
+      if (s) return Response.json({ name: s.name, rolle: s.rolle, rollen: s.rollen, bis: s.bis });
       const wahl = pruefen('rollenwahl', req.cookies.get('els_wahl')?.value);
       return Response.json({ devLogin: devLogin(), cevidb: oauth.oauthAktiv(), ...(wahl && { wahl: { name: wahl.name, rollen: wahl.rollen } }) });
     }
@@ -59,20 +59,23 @@ async function handle(req, ctx) {
         const p = req.nextUrl.searchParams;
         const m = pruefen('oauth', req.cookies.get('els_oauth')?.value);
         const fertig = cookie(req, 'els_oauth', '', { sekunden: 0, lax: true });
-        if (!m || !p.get('code') || !same(p.get('state') ?? '', m.state)) return weiter('/?anmeldung=abgebrochen', fertig);
+        if (!m || !p.get('code') || !same(p.get('state') ?? '', m.state)) return weiter(oauth.gescheitert(m?.zurueck, 'abgebrochen'), fertig);
         const person = await oauth.profil(p.get('code'), m.verifier).then(oauth.person).catch((e) => console.error('Cevi.DB-Login', e.message));
-        if (!person) return weiter('/?anmeldung=fehler', fertig);
-        if (!person.rollen.length) return weiter('/?anmeldung=keine-rolle', fertig);
-        if (person.rollen.length === 1) return weiter(m.zurueck, fertig, anmelden(req, person.name, person.rollen[0], person.cevidb));
+        if (!person) return weiter(oauth.gescheitert(m.zurueck, 'fehler'), fertig);
+        if (!person.rollen.length) return weiter(oauth.gescheitert(m.zurueck, 'keine-rolle'), fertig);
+        if (person.rollen.length === 1) return weiter(m.zurueck, fertig, anmelden(req, { ...person, rolle: person.rollen[0] }));
         return weiter(m.zurueck, fertig, cookie(req, 'els_wahl', signieren('rollenwahl', person, 600), { sekunden: 600 }));
       }
     }
+    // Rolle waehlen beim Anmelden oder spaeter wechseln, immer nur unter den eigenen
     if (bereich === 'login' && name === 'rolle' && post) {
-      const wahl = pruefen('rollenwahl', req.cookies.get('els_wahl')?.value);
+      const s = session(req), wahl = s ?? pruefen('rollenwahl', req.cookies.get('els_wahl')?.value);
       if (!wahl) throw new Fehler(401, 'Anmeldung abgelaufen, bitte neu anmelden');
       if (!wahl.rollen.includes(body.rolle)) throw new Fehler(403, 'Keine Berechtigung');
+      // Ein Wechsel verlaengert die Anmeldung nicht: die Rollen aus der Cevi.DB gelten hoechstens 12 Stunden
+      const sekunden = s ? Math.max(1, Math.floor((s.bis - Date.now()) / 1000)) : SITZUNG;
       return new Response('{}', { headers: [['content-type', 'application/json'], ['set-cookie', cookie(req, 'els_wahl', '', { sekunden: 0 })],
-        ['set-cookie', anmelden(req, wahl.name, body.rolle, wahl.cevidb)]] });
+        ['set-cookie', anmelden(req, { ...wahl, rolle: body.rolle }, sekunden)]] });
     }
     if (bereich === 'logo' && !post) {
       const { typ, daten } = await admin.logo(name);
@@ -83,7 +86,7 @@ async function handle(req, ctx) {
     if (bereich === 'login' && !name && post) {
       if (!devLogin()) throw new Fehler(404, 'Nicht verfügbar');
       if (!Object.hasOwn(ROLLEN, body.rolle)) throw new Fehler(400, 'Unbekannte Rolle');
-      return Response.json({}, { headers: { 'set-cookie': anmelden(req, pflicht(body.name), body.rolle) } });
+      return Response.json({}, { headers: { 'set-cookie': anmelden(req, { name: pflicht(body.name), rolle: body.rolle, rollen: Object.keys(ROLLEN) }) } });
     }
     if (bereich === 'logout' && post) return Response.json({}, { headers: { 'set-cookie': cookie(req, 'els', '', { sekunden: 0 }) } });
 

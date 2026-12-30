@@ -4,7 +4,8 @@ import { GABEN, liefNoch } from '../../lib/gaben.js';
 import { PROTOKOLLART } from '../../lib/konstanten.js';
 import { keineAllergien } from '../../lib/sampler.js';
 import { uhrKurz } from '../../lib/zeit.js';
-import { Anmeldung, useMe } from '../anmeldung.js';
+import { nummer } from '../../lib/adressen.js';
+import { gehe, useAdresse } from '../adresse.js';
 import { Medikamente, Verlauf } from '../behandlung.js';
 import { api, felder } from '../daten.js';
 import { zeitraum } from '../gaben.js';
@@ -13,21 +14,16 @@ import { Icon } from '../lucide.js';
 import { patientId } from '../nfz-teile.js';
 import { Samplerstand } from '../sampler.js';
 import { Zeitpunkt } from '../zeitpunkt.js';
+import { Zugang } from '../zugang.js';
 
-/** Fuer den professionellen Rettungsdienst: alles zum Fall auf Papier. Der Fall steht in der Adresse, z.B. /uebergabe#12. */
+/** Fuer den professionellen Rettungsdienst: alles zum Fall auf Papier. Der Fall steht in der Adresse, z.B. /uebergabe/12. */
 export default function Uebergabe() {
-  const [me, laden] = useMe();
-  const [id, setId] = useState(null);
-  useEffect(() => {
-    const lies = () => setId(Number(location.hash.slice(1)) || null);
-    lies();
-    addEventListener('hashchange', lies);
-    return () => removeEventListener('hashchange', lies);
-  }, []);
-  if (!me) return null;
-  return !me.rolle ? <><Kopf titel="Übergabeprotokoll" hilfe="nfz/uebergabe" /><Anmeldung me={me} laden={laden} rolle="nfz" /></>
-    : me.rolle !== 'nfz' || !id ? <><Kopf titel="Übergabeprotokoll" hilfe="nfz/uebergabe" /><main className="blatt"><section><p>{id ? 'Übergabeprotokolle erstellt nur das Notfallzentrum.' : 'Bitte im Fall auf «Übergabeprotokoll …» klicken.'}</p></section></main></>
-      : <Protokoll key={id} id={id} me={me} />;
+  const adresse = useAdresse(), id = nummer(adresse);
+  // frueher stand der Fall hinter dem #
+  useEffect(() => { const alt = nummer(`/uebergabe/${location.hash.slice(1)}`); if (alt) gehe(`/uebergabe/${alt}`, true); }, []);
+  if (!adresse) return null;
+  return <Zugang titel="Übergabeprotokoll" hilfe="nfz/uebergabe" rollen={['nfz']}>
+    {(me) => id ? <Protokoll key={id} id={id} me={me} /> : <><Kopf titel="Übergabeprotokoll" hilfe="nfz/uebergabe" /><main className="blatt"><section><p>Bitte im Fall auf «Übergabeprotokoll …» klicken.</p></section></main></>}</Zugang>;
 }
 
 const bilderBereit = () => Promise.all([...document.querySelectorAll('.bogen img')].map((b) => b.decode().catch(() => {})));

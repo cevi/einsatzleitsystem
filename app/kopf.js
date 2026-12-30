@@ -4,7 +4,7 @@ import { Hilfe } from './hilfe.js';
 import { Icon } from './lucide.js';
 
 /** Kopfzeile jeder Seite: Logo aus dem Admin-Bereich, daneben der Titel, rechts die Anleitung und der Umschalter fuer die Ansicht. */
-export function Kopf({ titel, children, selbstNeuLaden, hilfe = 'grundlagen' }) {
+export function Kopf({ titel, fenster = titel, children, selbstNeuLaden, hilfe = 'grundlagen' }) {
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const logo = () => setVersion((v) => v + 1);
@@ -30,7 +30,8 @@ export function Kopf({ titel, children, selbstNeuLaden, hilfe = 'grundlagen' }) 
     return () => clearInterval(t);
   }, []);
   const wechsle = (ansicht) => { localStorage.setItem('ansicht', ansicht); document.documentElement.dataset.ansicht = ansicht; };
-  return <><header>
+  // <title>: Name des Tabs und des Lesezeichens, React setzt ihn in den Kopf des Dokuments
+  return <><title>{[...new Set([fenster, 'Einsatzleitsystem'])].join(' · ')}</title><header>
     <img className="nur-hell" src={`/api/logo/hell?v=${version}`} alt="Logo" /><img className="nur-dunkel" src={`/api/logo/dunkel?v=${version}`} alt="Logo" />
     <h1>{titel}</h1>
     <div className="kopf-rechts">{children}

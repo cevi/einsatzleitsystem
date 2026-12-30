@@ -5,9 +5,14 @@ import { useDaten } from '../daten.js';
 import { Kopf } from '../kopf.js';
 import { Icon } from '../lucide.js';
 import { Saeulen, ZONE, ampel, dauer, seit, stundenwerte } from '../statistik.js';
+import { Zugang } from '../zugang.js';
+
+export default function Seite() {
+  return <Zugang titel="Lageübersicht" hilfe="ez/wallboard" rollen={['ez', 'leitung']}><Wallboard /></Zugang>;
+}
 
 /** Fuer einen Bildschirm an der Wand: keine Bedienung noetig, keine Namen von Meldenden oder Patienten. */
-export default function Wallboard() {
+function Wallboard() {
   const [d, , meldung] = useDaten('ez/statistik', 5000);
   // Bildschirm anlassen, solange das Wallboard sichtbar ist (nur mit HTTPS oder auf localhost verfuegbar)
   useEffect(() => {
