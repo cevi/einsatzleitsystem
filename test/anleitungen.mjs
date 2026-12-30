@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ARZNEIMITTEL from '../app/anleitung/arzneimittel.json' with { type: 'json' };
 import { beispielserver } from '../app/anleitung/beispiel.js';
+import { MODULE, passt, teile, vonFrueher } from '../lib/adressen.js';
 import { ANLEITUNGEN, AUSGANGSLAGE, FILME, THEMEN } from '../lib/anleitungen.js';
 import { speichere } from '../lib/arzneimittel.js';
 import { feldzeit } from '../lib/zeit.js';
@@ -25,6 +26,9 @@ ok([adminSeiten.length > 10, adminSeiten.filter((id) => !THEMEN.some((t) => t.pf
 ok(THEMEN.filter((t) => !t.titel || !t.text || !t.schritte.length || t.schritte.some((s) => !s.text) || !fs.existsSync(`public/lucide/${t.icon}.svg`)).map((t) => t.pfad), [], 'Anleitungen sind vollständig');
 ok([new Set(THEMEN.map((t) => t.pfad)).size, ANLEITUNGEN.length], [THEMEN.length, 5], 'Jedes Thema kommt einmal vor');
 ok(FILME.filter((t) => !t.schritte.some((s) => s.tu)).map((t) => t.pfad), [], 'Jeder Film hat eine Handlung');
+ok(FILME.filter(({ film: { adresse, rolle } }) => { const [seite, unter] = teile(adresse);
+  return !passt(adresse, rolle) || (seite === 'admin' ? !adminSeiten.includes(unter) : !MODULE[seite] && !['karte', 'foto', 'uebergabe'].includes(seite)); }).map((t) => t.pfad), [], 'Jeder Film spielt auf einer Seite, die es gibt');
+ok(adminSeiten.filter((id) => !['', null, `/admin/${id}`].includes(vonFrueher(`#${id}`))), [], 'Alte Lesezeichen der Administration führen auf dieselbe Seite');
 
 await speichere(ARZNEIMITTEL, { mindestens: 1 }); // dasselbe kleine Verzeichnis wie in den Filmen
 const cookies = {};

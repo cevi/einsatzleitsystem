@@ -33,7 +33,7 @@ export function useDaten(pfad, takt = 3000) {
     try { const r = await api(aktion, body); setFehler(''); await laden(); return r; }
     catch (e) { setFehler(e.message); return null; }
   };
-  const meldung = !verbunden ? 'Keine Verbindung zum Server. Anzeige ist veraltet, über Papier weiterarbeiten.' : abgewiesen ? 'Abgemeldet oder ohne Berechtigung. Bitte im Hauptfenster anmelden.' : fehler;
+  const meldung = !verbunden ? 'Keine Verbindung zum Server. Anzeige ist veraltet, über Papier weiterarbeiten.' : abgewiesen ? 'Abgemeldet oder mit einer anderen Rolle angemeldet. Bitte in einem neuen Fenster anmelden oder diese Seite neu laden.' : fehler;
   return [daten, tue, meldung, laden];
 }
 

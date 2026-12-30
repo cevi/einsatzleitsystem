@@ -179,6 +179,7 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; ver
 .nfz-leiste + .fehler, .handy main .fehler { position: sticky; top: 0; z-index: 5; }
 /* Anleitung */
 .hilfe { background: var(--flaeche); color: var(--text); width: min(1240px, 96vw); height: min(900px, 94vh); max-height: none; border: 0; border-radius: 10px; padding: 0; box-shadow: 0 10px 50px #0008; } .hilfe[open] { display: flex; flex-direction: column; } .hilfe::backdrop { background: #0007; }
+.rollenwahl { background: var(--flaeche); color: var(--text); width: min(420px, 92vw); border: 0; border-radius: 10px; padding: 0; box-shadow: 0 10px 50px #0008; } .rollenwahl::backdrop { background: #0007; } .rollenwahl > div { display: grid; gap: 10px; padding: 20px; } .rollenwahl h2, .rollenwahl p { margin: 0; }
 .hilfekopf { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--rand); } .hilfekopf h2 { font-size: 20px; text-transform: none; color: inherit; margin: 0 auto 0 0; }
 .notruf-wartet { display: none; margin: 0; } body:has(.klingelt) .notruf-wartet { display: block; }
 .anleitung { flex: 1; min-height: 0; display: grid; grid-template-columns: 270px minmax(0, 1fr); } .anleitung nav { overflow: auto; padding: 12px; border-right: 1px solid var(--rand); } .anleitung article { overflow: auto; padding: 16px 24px; font-size: 15px; }

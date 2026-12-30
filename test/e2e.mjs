@@ -1,7 +1,9 @@
 // Gegen einen laufenden Server mit frischer Datenbank: npm test
 import assert from 'node:assert/strict';
 import { liesBand } from '../lib/band.js';
-import { rollenAus, ziel } from '../lib/oauth.js';
+import { nummer, passt, vonFrueher } from '../lib/adressen.js';
+import { createSession } from '../lib/auth.js';
+import { gescheitert, rollenAus, ziel } from '../lib/oauth.js';
 import { nachLV95, plane } from '../lib/wmts.js';
 import pg from 'pg';
 import http from 'node:http';
@@ -18,6 +20,7 @@ async function call(pfad, { cookie, body, token } = {}) {
   });
   return { status: res.status, data: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] };
 }
+const sitzungAus = (res) => res.headers.getSetCookie().find((c) => c.startsWith('els=')).split(';')[0];
 let n = 0;
 const ok = (wert, soll, was) => { assert.deepEqual(wert, soll, was); console.log(`ok ${++n} ${was}`); };
 
@@ -580,6 +583,29 @@ ok(rollenAus([rolle(8, 'Leitung'), rolle(7, 'Mitglied')], zuordnungen), ['ez', '
 ok(rollenAus([rolle(9, 'Mitglied')], zuordnungen, [9]), ['admin'], 'Gruppe aus CEVIDB_GROUP_ADMIN wird Administration');
 ok(rollenAus(undefined, zuordnungen), [], 'Profil ohne Rollen gibt keinen Zugang');
 ok(['/foto', '//boese.ch', '/\\boese.ch', 'https://boese.ch', undefined].map(ziel), ['/foto', '/', '/', '/', '/'], 'Nach dem Login nur auf Seiten des ELS');
+ok(['/\t/boese.ch', '/.//boese.ch', '/\n//boese.ch', '/a/..//boese.ch', '/behandlung/12', '/rapport?tag=2027-07-20'].map(ziel), ['/', '/', '/', '/', '/behandlung/12', '/rapport?tag=2027-07-20'], 'Auch versteckte fremde Adressen abgelehnt, Unterseiten bleiben erhalten');
+ok([gescheitert('/behandlung/12', 'fehler'), gescheitert('/rapport?tag=2027-07-20', 'abgebrochen'), gescheitert(undefined, 'abgebrochen')], ['/behandlung/12?anmeldung=fehler', '/rapport?tag=2027-07-20&anmeldung=abgebrochen', '/?anmeldung=abgebrochen'], 'Missglückte Anmeldung führt zur geöffneten Seite zurück');
+
+// Adressen der Module
+ok(['#aufnahme', '#behandlung', '#behandlung/12', '#behandlung/x', '#lagerapotheke', '#raeume', '#', '', '#constructor', '#//boese.ch'].map(vonFrueher), ['/notfallzentrum', '/behandlung', '/behandlung/12', '/behandlung', '/lagerapotheke', '/admin/raeume', null, null, null, null], 'Alte Lesezeichen führen auf die neue Adresse');
+ok(['/behandlung/12', '/behandlung', '/behandlung/0', '/behandlung/-1', '/behandlung/12x', '/behandlung/99999999999'].map(nummer), [12, null, null, null, null, null], 'Nummer aus der Adresse');
+ok([passt('/behandlung/12', 'nfz'), passt('/behandlung/12', 'ez'), passt('/einsatzzentrale', 'leitung'), passt('/admin', 'nfz'), passt('/', 'nfz')], [true, false, true, false, true], 'Welche Rolle zu welcher Adresse gehört');
+const seite = async (pfad) => (await fetch(`${BASE}${pfad}`)).status;
+ok(await Promise.all(['/', '/einsatzzentrale', '/einsatzzentrale/12', '/karte', '/wallboard', '/rapport', '/notfallzentrum', '/behandlung', '/behandlung/12', '/lagerapotheke', '/uebergabe', '/uebergabe/12', '/foto', '/admin', '/admin/raeume', '/anleitung'].map(seite)), Array(16).fill(200), 'Jede Adresse lässt sich direkt öffnen');
+ok(await Promise.all(['/gibtesnicht', '/notfallzentrum/12', '/behandlung/12/x'].map(seite)), [404, 404, 404], 'Unbekannte Adressen gibt es nicht');
+
+// Rolle wechseln: nur unter den eigenen Rollen, ohne die Anmeldung zu verlaengern
+const wechsel = (cookie, rolle) => call('login/rolle', { cookie, body: { rolle } });
+const ich = async (cookie) => (await call('me', { cookie })).data;
+process.env.SESSION_SECRET ??= 'nur-lokal'; // wie in docker-compose.yml
+const sitzung = (person, sekunden) => `els=${createSession(person, sekunden)}`;
+const beideRollen = sitzung({ name: 'Bea Beide', rolle: 'ez', rollen: ['ez', 'nfz'] }, 600), nachher = sitzungAus(await fetch(`${BASE}/api/login/rolle`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: beideRollen }, body: '{"rolle":"nfz"}' }));
+ok([(await call('ez/lage', { cookie: beideRollen })).status, (await call('nfz/uebersicht', { cookie: beideRollen })).status], [200, 403], 'Mehrere Rollen: es gilt nur die aktive');
+ok([(await call('ez/lage', { cookie: nachher })).status, (await call('nfz/uebersicht', { cookie: nachher })).status, (await ich(nachher)).name], [403, 200, 'Bea Beide'], 'Nach dem Wechsel gilt nur die neue Rolle');
+ok((await ich(nachher)).bis <= (await ich(beideRollen)).bis, true, 'Ein Wechsel verlängert die Anmeldung nicht');
+ok([(await wechsel(beideRollen, 'admin')).status, (await wechsel(nachher, 'leitung')).status, (await wechsel(beideRollen, 'constructor')).status, (await wechsel(undefined, 'ez')).status], [403, 403, 403, 401], 'Kein Wechsel zu einer fremden Rolle und nicht ohne Anmeldung');
+ok([(await ich(sitzung({ name: 'Nur EZ', rolle: 'ez' }))).rollen, (await wechsel(sitzung({ name: 'Nur EZ', rolle: 'ez' }), 'nfz')).status], [['ez'], 403], 'Wer nur eine Rolle hat, kann nicht wechseln');
+ok((await call('me', { cookie: `${beideRollen}x` })).data.rolle, undefined, 'Veränderte Sitzung gilt nicht');
 ok((await call('status')).data, { status: 'ok' }, 'Status meldet die Datenbank');
 
 // Journal: Seiten und Administration

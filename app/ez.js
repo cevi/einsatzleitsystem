@@ -1,28 +1,36 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { PRIOS, einsatzId } from '../lib/konstanten.js';
+import { nummer } from '../lib/adressen.js';
+import { gehe } from './adresse.js';
 import { felder, uhr, useDaten } from './daten.js';
 import { Blaettern, Journal } from './journal.js';
 import { Icon } from './lucide.js';
 import { Einsatzmaske } from './maske.js';
 import { useAlarm } from './ton.js';
 
-export default function EZ({ nurLesen }) {
+const adresseZu = (id) => (id ? `/einsatzzentrale/${id}` : '/einsatzzentrale');
+
+/** `nr`: gewaehlter Einsatz aus der Adresse, z.B. /einsatzzentrale/12. */
+export default function EZ({ nurLesen, nr }) {
   const [d, tue, meldung, laden] = useDaten('ez/lage');
-  const [wahl, setWahl] = useState(null);
+  const e = d?.einsaetze.find((x) => x.id === nr), wahl = e?.id ?? null;
   const [maske, setMaske] = useState(null); // { notruf } solange die Maske offen ist
   const ton = useAlarm(d?.notrufe, !nurLesen);
   const [anmelden, setAnmelden] = useState(false);
   const [zuSeite, setZuSeite] = useState(1);
   const kanal = useRef(null);
-  const aktuell = useRef(wahl);
+  const aktuell = useRef(nr);
   useEffect(() => {
     const c = new BroadcastChannel('els');
-    c.onmessage = (ev) => (ev.data.frage ? c.postMessage({ wahl: aktuell.current }) : setWahl(ev.data.wahl));
+    c.onmessage = (ev) => (ev.data.frage ? c.postMessage({ wahl: aktuell.current }) : gehe(adresseZu(ev.data.wahl), true));
     kanal.current = c;
-    return () => c.close();
+    // «Zurueck» im Browser: die Karte zieht mit
+    const zurueck = () => c.postMessage({ wahl: nummer(location.pathname) });
+    addEventListener('popstate', zurueck);
+    return () => { c.close(); removeEventListener('popstate', zurueck); };
   }, []);
-  useEffect(() => { aktuell.current = wahl; }, [wahl]);
+  useEffect(() => { aktuell.current = nr; }, [nr]);
   useEffect(() => setAnmelden(false), [wahl]); // sonst ginge der Text an den falschen Einsatz
   useEffect(() => {
     if (nurLesen) return;
@@ -36,9 +44,8 @@ export default function EZ({ nurLesen }) {
     addEventListener('keydown', taste);
     return () => removeEventListener('keydown', taste);
   }, []);
-  const waehle = (id) => { setWahl(id); kanal.current.postMessage({ wahl: id }); };
+  const waehle = (id) => { gehe(adresseZu(id)); kanal.current.postMessage({ wahl: id }); };
   if (!d) return <p>{meldung || 'Lade …'}</p>;
-  const e = d.einsaetze.find((x) => x.id === wahl);
   const offen = e && !e.geschlossen;
   const art = (x) => d.arten.find((a) => a.id === x.art_id);
   const laufend = d.einsaetze.filter((x) => !x.geschlossen), zu = d.einsaetze.filter((x) => x.geschlossen);
@@ -49,7 +56,7 @@ export default function EZ({ nurLesen }) {
   return (<>
     {meldung && <div className="fehler" role="alert">{meldung}</div>}
     {ton.gesperrt && <div className="hinweis tonsperre" role="alert"><Icon name="volume-off" /> Der Browser blockiert den Alarmton. <button onClick={ton.testen}>Ton einschalten</button></div>}
-    {maske && <Einsatzmaske d={d} notruf={maske.notruf} onZu={() => setMaske(null)} onFertig={(id) => { setMaske(null); waehle(id); laden(); }} />}
+    {maske && <Einsatzmaske d={d} notruf={maske.notruf} onZu={() => setMaske(null)} onFertig={async (id) => { setMaske(null); await laden(); waehle(id); }} />}
     <main>
       <div>
         {!nurLesen && <button className="neuer-einsatz" onClick={() => setMaske({})}><Icon name="plus" /> Neuer Einsatz <kbd>N</kbd></button>}
@@ -68,6 +75,7 @@ export default function EZ({ nurLesen }) {
           {zu.slice((zuSeite - 1) * 20, zuSeite * 20).map(karte)}<Blaettern name="Abgeschlossene Einsätze blättern" seite={zuSeite} seiten={Math.ceil(zu.length / 20)} onSeite={setZuSeite} /></details></section>}
       </div>
       <div>
+        {nr && !e && <p className="hinweis">Den Einsatz {einsatzId(nr)} gibt es nicht. <button onClick={() => waehle(null)}>Alle Einsätze</button></p>}
         {e && <section>
           <div className="einsatzkopf"><h2><span className="eid">{einsatzId(e.id)}</span> {e.stichwort}</h2><button onClick={() => waehle(null)}>Schliessen</button></div>
           {e.geschlossen && <p>Abgeschlossen {uhr(e.geschlossen)}: {d.abschlussarten.find((a) => a.id === e.abschlussart_id)?.name}</p>}

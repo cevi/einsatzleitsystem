@@ -86,12 +86,14 @@ Die Datenbank enthält beim ersten Start erfundene Testdaten. Passwörter und To
 app/                  # Oberfläche und API (Next.js App Router)
 |
 +-- api/[...path]/    # Alle Routen der API
++-- (module)/         # Adressen der Module, alle zeigen modul.js
 +-- karte/            # Karte der Einsatzzentrale mit Lagerplan
 +-- wallboard/        # Anzeige für einen Bildschirm an der Wand
 +-- rapport/          # Tagesrapport
 +-- foto/             # Fotos mit dem Smartphone erfassen
 +-- uebergabe/        # Übergabeprotokoll zum Ausdrucken
 +-- anleitung/        # Anleitungen, Filme und deren Prüfung
++-- modul.js          # Wählt nach Adresse und Rolle das Modul
 +-- ez.js             # Einsatzzentrale und Leitung
 +-- nfz.js            # Notfallzentrum
 +-- admin.js          # Administration
@@ -131,7 +133,7 @@ anfügbar, eine Korrektur ergibt einen neuen Eintrag.
 
 «Mit Cevi.DB anmelden» führt zur Cevi.DB und zurück. Die Rolle ergibt sich aus den Gruppen der Person: aus den Zuordnungen
 unter «Rollen» in der Administration, und für die Gruppen in `CEVIDB_GROUP_ADMIN` immer die Administration. Wer mehrere
-Rollen hat, wählt eine; wer keine hat, kommt nicht hinein.
+Rollen hat, wählt eine und kann später wechseln; wer keine hat, kommt nicht hinein.
 
 Der Entwicklungs-Login mit frei wählbarem Namen und Rolle gilt ausserhalb von `NODE_ENV=production` oder mit
 `ALLOW_DEV_LOGIN=1`. **Auf einem erreichbaren Server darf er nie eingeschaltet sein.**
@@ -149,6 +151,22 @@ Handlung stehen zusammen in `lib/anleitungen.js`. **Jede Änderung an Oberfläch
 nach.** Danach `/anleitung/pruefung` öffnen: Die Seite spielt alle Filme durch und meldet, was nicht mehr stimmt.
 
 ## Bedienung
+
+### Adressen
+
+Jede Seite lässt sich als Lesezeichen speichern. Ohne Anmeldung erscheint zuerst die Anmeldung, danach die Seite. `/` führt
+zur ersten Seite der eigenen Rolle.
+
+| Adresse | Seite | Rolle |
+|---|---|---|
+| `/einsatzzentrale`, `/einsatzzentrale/12` | Dispatch, einzelner Einsatz | Einsatzzentrale, Leitung |
+| `/karte`, `/wallboard`, `/rapport` | Lagekarte, Wallboard, Tagesrapport | Einsatzzentrale, Leitung |
+| `/notfallzentrum` | Aufnahme und Räume | Notfallzentrum |
+| `/behandlung`, `/behandlung/12` | Behandlung, einzelner Fall | Notfallzentrum |
+| `/lagerapotheke` | Lagerapotheke | Notfallzentrum |
+| `/uebergabe/12`, `/foto` | Übergabeprotokoll, Fotos mit dem Smartphone | Notfallzentrum |
+| `/admin`, `/admin/raeume` | Administration, einzelne Seite | Administration |
+| `/anleitung` | Anleitungen | alle, auch ohne Anmeldung |
 
 Das Info-Symbol oben rechts öffnet die Anleitung zur aktuellen Seite. Daneben stehen der Wechsel zwischen heller und
 dunkler Ansicht und, für Einsatzzentrale und Leitung, Wallboard und Tagesrapport.
@@ -175,7 +193,7 @@ dunkler Ansicht und, für Einsatzzentrale und Leitung, Wallboard und Tagesrappor
 
 - Verwaltet Einheiten, Status, Einsatzmaske, Listen, das Notfallzentrum, Logos und die Rollen.
 - «Daten löschen» entfernt nach einer Übung alle Einsatz- und Patientendaten oder sämtliche Daten.
-- Neue Seiten kommen im Code in `MENUE` in `app/admin.js`.
+- Neue Seiten kommen im Code in `MENUE` in `app/admin.js`, die Adresse ergibt sich daraus.
 
 ## Schnittstellen
 
