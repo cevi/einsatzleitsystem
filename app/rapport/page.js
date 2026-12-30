@@ -15,7 +15,7 @@ export default function Rapport() {
   const gehe = (t) => { const ziel = t && d && t < d.heute ? t : ''; setTag(ziel); history.replaceState(null, '', ziel ? `?tag=${ziel}` : location.pathname); };
   const heute = d?.tag === d?.heute;
   return <div className="rapport">
-    <Kopf titel="Tagesrapport">{d && <>
+    <Kopf titel="Tagesrapport" hilfe="ez/rapport">{d && <>
       <button onClick={() => gehe(verschiebe(d.tag, -1))} aria-label="Vorheriger Tag" title="Vorheriger Tag">‹</button>
       <input type="date" aria-label="Tag" value={d.tag} max={d.heute} onChange={(ev) => ev.target.value && gehe(ev.target.value)} />
       <button disabled={heute} onClick={() => gehe(verschiebe(d.tag, 1))} aria-label="Nächster Tag" title="Nächster Tag">›</button>

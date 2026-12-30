@@ -21,7 +21,7 @@ export default function Wallboard() {
   const offen = d?.einsaetze.filter((e) => !e.geschlossen).sort((a, b) => a.prio - b.prio || new Date(a.eroeffnet) - new Date(b.eroeffnet)) ?? [];
   const n = d?.notfallzentrum;
   return <div className="wallboard">
-    <Kopf titel="Lageübersicht" selbstNeuLaden><button onClick={vollbild}><Icon name="maximize" /> Vollbild</button></Kopf>
+    <Kopf titel="Lageübersicht" selbstNeuLaden hilfe="ez/wallboard"><button onClick={vollbild}><Icon name="maximize" /> Vollbild</button></Kopf>
     {meldung && <div className="fehler" role="alert">{meldung}</div>}
     {d && <div className="wand">
       <div className="kacheln">

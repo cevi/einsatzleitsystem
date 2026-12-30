@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { Armband } from './armband.js';
 import { felder, uhr } from './daten.js';
 import { Icon } from './lucide.js';
 import { Grund, Ortswahl, Sichtung, Sichtungszeichen, Wartezeit, besuch, dauer, drin, patientId, person, wartende } from './nfz-teile.js';
@@ -25,8 +26,8 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
   };
   const wartend = wartende(d), neu = zuletzt && d.patienten.find((x) => x.id === zuletzt.id && !x.geschlossen);
 
-  const patient = (x) => <div key={x.id} className={`patient ${x.sichtung} ${x.id === neu?.id ? 'wahl' : ''}`}>
-    <button className="patientname" title="Behandlung öffnen" onClick={() => oeffnen(x.id)}><Sichtungszeichen x={x} />
+  const patient = (x) => <div key={x.id} className={`patient ${x.id === neu?.id ? 'wahl' : ''}`}>
+    <button className="patientname" title="Behandlung öffnen" onClick={() => oeffnen(x.id)}><Sichtungszeichen x={x} d={d} />
       <span><b>{x.name}</b> <small>{patientId(x.id)}</small><br />{besuch(x) || 'Ohne Angabe'}</span></button>
     <Wartezeit x={x} d={d} /><Ortswahl x={x} d={d} tue={tue} />
   </div>;
@@ -43,11 +44,10 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
               <button onClick={() => confirm(`«${a.stichwort}» kommt nicht ins Notfallzentrum?`) && tue('nfz/kommtNicht', { anmeldungId: a.id })}>Kommt nicht</button></>}</div></div>)}
       </section>
       <section><h2>Aufnahme{anmeldung ? `: ${anmeldung.stichwort}` : ''}</h2>
-        {!scan ? <form key={nummer} className="aufnahme" onSubmit={(ev) => aufnehmen(felder(ev))}>
-          <input name="uid" placeholder="Armband an Leser halten" aria-label="Armband" autoComplete="off" autoFocus required />
+        {!scan ? <Armband key={nummer} className="aufnahme" label="Armband" autoFocus onBand={(uid) => aufnehmen({ uid })}>
           <button className="haupt">Weiter</button>
           <button type="button" onClick={() => { setZuletzt(null); setScan({ ohneBand: true }); }}>Ohne Armband …</button>
-        </form>
+        </Armband>
         : scan.auswahl ? <form className="aufnahme" onSubmit={(ev) => weiterMit(felder(ev))}>
           <p><b>{scan.name}</b> war schon hier. Womit geht es weiter?</p>
           {scan.auswahl.map((f) => <div key={f.id} className="fallwahl"><label><input type="radio" name="fall" value={f.id} required />
@@ -67,7 +67,7 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
         {neu && <div className="aufgenommen" role="status">
           <p><Icon name="circle-check-big" /> <b>{neu.name}</b> {zuletzt.text}. <small>{[patientId(neu.id), person(neu)].filter(Boolean).join(' · ')}</small></p>
           <Grund key={neu.anliegen} x={neu} tue={tue} />
-          <Sichtung x={neu} tue={tue} />
+          <Sichtung x={neu} d={d} tue={tue} />
           <div className="zeile"><b>{d.raeume.find((r) => r.id === neu.raum_id)?.name ?? 'Wartezimmer'}</b> <Ortswahl x={neu} d={d} tue={tue} /></div>
           <div className="zeile"><button onClick={() => oeffnen(neu.id)}>Behandlung öffnen</button><button onClick={() => setZuletzt(null)}>Fertig</button></div></div>}
       </section>

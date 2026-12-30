@@ -1,8 +1,12 @@
 // Gegen einen laufenden Server mit frischer Datenbank: npm test
 import assert from 'node:assert/strict';
+import { liesBand } from '../lib/band.js';
 import { rollenAus, ziel } from '../lib/oauth.js';
 import { nachLV95, plane } from '../lib/wmts.js';
 import pg from 'pg';
+import http from 'node:http';
+import { deflateRawSync } from 'node:zlib';
+import { aktualisiere, lies } from '../lib/arzneimittel.js';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 async function call(pfad, { cookie, body, token } = {}) {
@@ -26,7 +30,7 @@ const startwerte = async () => {
   const ohne = (l) => l.map(({ id, art_id, ...w }) => ({ ...w, art: s.arten.find((a) => a.id === art_id)?.name }));
   const nummer = (id) => s.status.find((x) => x.id === id).nummer;
   const raumname = (id) => s.raumstatus.find((x) => x.id === id).name;
-  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
+  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung, status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
     logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss)] };
 };
 const frisch = await startwerte();
@@ -263,7 +267,7 @@ ok(await verwalte('raumeinstellungSpeichern', { statusBelegung: rs.Frei, statusV
 ok(await verwalte('raumeinstellungSpeichern', { statusBelegung: rs.Belegt, statusVerlassen: rs.Frei }), 200, 'Automatischer Raumstatus geändert');
 await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei });
 await nfzTue('verlegen', { patientId: p, raumId: beh1.id });
-await nfzTue('sichtung', { patientId: p, sichtung: 'rot' });
+await nfzTue('sichtung', { patientId: p, sichtung: 1 });
 ok([await nfzTue('entlassen', { grundId: HEIM, patientId: p, text: 'Entlassen nach Hause' }), await raum(beh1.id), (await kranker(p)).raum_id], [200, 'Frei', null], 'Entlassung gibt den Raum ab');
 
 // Raum mit mehreren Plätzen
@@ -286,6 +290,22 @@ ok([await nfzTue('raumstatus', { raumId: k1, statusId: rs.Belegt }), (await nfzT
 for (const id of kleine.slice(1)) await nfzTue('entlassen', { grundId: HEIM, patientId: id, text: 'Pflaster' });
 ok([await raum(k1), await verwalte('raumLoeschen', { id: k1 })], ['Frei', 200], 'Leerer Raum mit mehreren Plätzen ist frei und löschbar');
 
+// Sichtung nach dem Manchester Triage System
+ok((await saal()).sichtungsstufen.map((s) => [s.id, s.name, s.wartezeit, s.reevaluation]), [[1, 'Sofort', 0, null], [2, 'Sehr dringend', 10, 10], [3, 'Dringend', 30, 30], [4, 'Normal', 90, 90], [5, 'Nicht dringend', 120, 120]], 'Fünf Stufen mit Wartezeit und Reevaluation');
+const triage = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Triage', anliegen: 'Atemnot' } })).data.id;
+const vorSichtung = await kranker(triage);
+for (const s of [3, 2, 2]) await nfzTue('sichtung', { patientId: triage, sichtung: s });
+ok([vorSichtung.sichtung, (await kranker(triage)).sichtung, (await kranker(triage)).seit], [null, 2, vorSichtung.seit], 'Sichtung ändern setzt die Wartezeit nicht zurück');
+ok((await call(`nfz/akte/${triage}`, { cookie: nfz })).data.protokoll.slice(-3).map((l) => l.text), ['Sichtung: noch keine → 3 Dringend', 'Sichtung: 3 Dringend → 2 Sehr dringend', 'Sichtung bestätigt: 2 Sehr dringend'], 'Protokoll nennt Stufen und Reevaluation');
+const falscheStufen = []; for (const s of [6, 0, 'rot', null]) falscheStufen.push((await nfzTue('sichtung', { patientId: triage, sichtung: s }))[0]);
+ok(falscheStufen, [400, 400, 400, 400], 'Unbekannte Stufen abgelehnt');
+const stufe3 = { id: 3, name: 'Dringend', farbe: '#FFEE00', wartezeit: '25', reevaluation: '', beschreibung: 'Eigener Text' };
+ok([await verwalte('sichtungsstufeSpeichern', stufe3), (await saal()).sichtungsstufen[2]], [200, { ...stufe3, farbe: '#ffee00', wartezeit: 25, reevaluation: null }], 'Farbe, Zeiten und Beschreibung einstellbar');
+ok([await verwalte('sichtungsstufeSpeichern', { ...stufe3, wartezeit: '' }), await verwalte('sichtungsstufeSpeichern', { ...stufe3, wartezeit: '1.5' }), await verwalte('sichtungsstufeSpeichern', { ...stufe3, farbe: 'rot' }), await verwalte('sichtungsstufeSpeichern', { ...stufe3, name: 'Normal' }),
+  await verwalte('sichtungsstufeSpeichern', { ...stufe3, id: 6 }), await verwalte('sichtungsstufeSpeichern', stufe3, nfz)], [400, 400, 400, 409, 404, 403], 'Ungültige Stufen abgelehnt, nur die Administration ändert sie');
+ok([await verwalte('wartezeitWarnungSpeichern', { prozent: '100' }), await verwalte('wartezeitWarnungSpeichern', { prozent: '60' }), (await saal()).wartezeitWarnung], [400, 200, 60], 'Warnschwelle einstellbar');
+await nfzTue('entlassen', { grundId: HEIM, patientId: triage });
+
 // Akte wieder öffnen
 ok((await nfzTue('eintrag', { patientId: p, art: 'befund', text: 'x' }))[0], 409, 'Geschlossene Akte nimmt keine Einträge an');
 const scan = async (body) => (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6', ...body } })).data;
@@ -297,7 +317,7 @@ ok((await nfzTue('wiederoeffnen', { patientId: p }))[0], 400, 'Wieder öffnen ve
 ok(await nfzTue('wiederoeffnen', { patientId: p, anliegen: 'Verbandswechsel', anmeldungId: zweite.id }), 200, 'Akte wieder geöffnet');
 ok((await nfzTue('wiederoeffnen', { patientId: p, anliegen: 'x' }))[0], 409, 'Offene Akte lässt sich nicht nochmals öffnen');
 const wieder = await kranker(p);
-ok([wieder.geschlossen, wieder.sichtung, wieder.anliegen, wieder.raum_id, (await saal()).angemeldet.length], [null, 'offen', 'Verbandswechsel', null, 0], 'Neuer Besuch wartet mit neuer Sichtung, Anmeldung ist erledigt');
+ok([wieder.geschlossen, wieder.sichtung, wieder.anliegen, wieder.raum_id, (await saal()).angemeldet.length], [null, null, 'Verbandswechsel', null, 0], 'Neuer Besuch wartet mit neuer Sichtung, Anmeldung ist erledigt');
 await nfzTue('eintrag', { patientId: p, art: 'massnahme', text: 'Verband gewechselt' });
 const verlauf = (await call(`nfz/akte/${p}`, { cookie: nfz })).data.protokoll.map((l) => l.text);
 ok(['Testbefund', 'Behandelt / entlassen: Entlassen nach Hause', 'Fall wieder geöffnet: Verbandswechsel', 'Wunde nässt', 'Verband gewechselt'].map((t) => verlauf.indexOf(t)).every((x, i, l) => x > (l[i - 1] ?? -1)), true, 'Protokoll beider Besuche steht in einer Akte');
@@ -376,6 +396,96 @@ ok([await verwalte('vitalfeldLoeschen', { id: vf.Blutdruck }), (await protokollV
 const vs = (await stamm()).vitalfelder.map((f) => f.id).reverse();
 ok([await verwalte('vitalfeldOrdnen', { ids: vs }), (await stamm()).vitalfelder.map((f) => f.id)], [200, vs], 'Vitalwerte lassen sich ordnen');
 
+// Arzneimittelverzeichnis: eine kleine Datei im Format von Swissmedic
+const zipAus = (dateien) => {
+  const teile = [], liste = []; let ort = 0;
+  for (const [name, text] of Object.entries(dateien)) {
+    const daten = deflateRawSync(Buffer.from(text)), n = Buffer.from(name), kopf = Buffer.alloc(30), eintrag = Buffer.alloc(46);
+    kopf.writeUInt32LE(0x04034b50); kopf.writeUInt16LE(8, 8); kopf.writeUInt16LE(n.length, 26);
+    eintrag.writeUInt32LE(0x02014b50); eintrag.writeUInt16LE(8, 10); eintrag.writeUInt32LE(daten.length, 20); eintrag.writeUInt16LE(n.length, 28); eintrag.writeUInt32LE(ort, 42);
+    teile.push(kopf, n, daten); liste.push(eintrag, n); ort += 30 + n.length + daten.length;
+  }
+  const ende = Buffer.alloc(22); ende.writeUInt32LE(0x06054b50); ende.writeUInt16LE(liste.length / 2, 10); ende.writeUInt32LE(ort, 16);
+  return Buffer.concat([...teile, ...liste, ende]);
+};
+const xml = (element, zeilen) => `<?xml version="1.0"?><n0:X xmlns:n0="x">${zeilen.map((z) => `<${element}>${Object.entries(z).map(([k, v]) => (v === '' ? `<${k}/>` : `<${k}>${v}</${k}>`)).join('')}</${element}>`).join('')}</n0:X>`;
+const Z = (nr, seq, rest) => ({ ZULASSUNGSNUMMER: nr, SEQUENZNUMMER: seq, ZULASSUNGSSTATUS: 'Z', ...rest });
+const ogd = (stand, fuellung = 0) => { const viele = Array.from({ length: fuellung }, (_, i) => 90000 + i); return zipAus({
+  'OGD-Export-Datum.XML': xml('DATUM', [{ EXPORT_DATUM: stand }]),
+  'OGD-Praeparate.XML': xml('PRAEPARAT', [...[100, 200, 300, 400, ...viele].map((n) => ({ VERWENDUNG: 'HAM', ZULASSUNGSNUMMER: n, ATC_CODE: n === 200 ? 'C01CA24' : '' })), { VERWENDUNG: 'TAM', ZULASSUNGSNUMMER: 500 }]),
+  'OGD-Sequenzen.XML': xml('SEQUENZ', [Z(100, 1, { SEQUENZNAME: 'Schmerzfrei 500 mg, Tabletten' }), Z(100, 2, { SEQUENZNAME: 'Schmerzfrei &amp; Schlaf, Dragées' }), Z(200, 1, { SEQUENZNAME: 'Notpen, Injektionslösung' }), Z(300, 1, { SEQUENZNAME: 'Altmittel, Tabletten', ZULASSUNGSSTATUS: 'D' }),
+    Z(400, 1, { SEQUENZNAME: 'Morphium 10 mg/ml, Lösung' }), Z(500, 1, { SEQUENZNAME: 'Kuhtrank, Pulver' }), Z(100, 3, { SEQUENZNAME: 'Schmerzfrei ohne Packung' }), ...viele.map((n) => Z(n, 1, { SEQUENZNAME: `Füllmittel ${n}` }))]),
+  'OGD-Packungen.XML': xml('PACKUNG', [Z(100, 1, { PACKUNGSGROESSE: 10, PACKUNGSEINHEIT: 'TABL', ABGABEKATEGORIE: 'D', BTM_CODE: '' }), Z(100, 1, { PACKUNGSGROESSE: 100, PACKUNGSEINHEIT: 'TABL', ABGABEKATEGORIE: 'B' }), Z(100, 1, { PACKUNGSGROESSE: 999, PACKUNGSEINHEIT: 'TABL', ABGABEKATEGORIE: 'A', ZULASSUNGSSTATUS: 'D' }), Z(100, 2, { PACKUNGSGROESSE: 5, PACKUNGSEINHEIT: 'TABL', ABGABEKATEGORIE: 'D' }),
+    Z(200, 1, { PACKUNGSGROESSE: '2 x 0,3 mg', PACKUNGSEINHEIT: 'INJ', ABGABEKATEGORIE: 'B' }), Z(300, 1, { PACKUNGSGROESSE: 1 }), Z(400, 1, { PACKUNGSGROESSE: 10, PACKUNGSEINHEIT: 'AMP', ABGABEKATEGORIE: 'A+', BTM_CODE: 'A' }), Z(500, 1, { PACKUNGSGROESSE: 1 }), ...viele.map((n) => Z(n, 1, { PACKUNGSGROESSE: 1, PACKUNGSEINHEIT: 'AMP' }))]),
+  'OGD-Stoff-Synonyme.XML': xml('SYNONYME', [{ STOFF_ID: 'P', STOFFSYNONYM: 'paracetamolum' }, { STOFF_ID: 'A', STOFFSYNONYM: 'adrenalinum' }, { STOFF_ID: 'T', STOFFSYNONYM: 'talcum' }, { STOFF_ID: 'D', STOFFSYNONYM: 'diphenhydramini hydrochloridum' }, { STOFF_ID: 'M', STOFFSYNONYM: 'morphinum' }]),
+  'OGD-Deklarationen.XML': xml('DEKLARATION', [[100, 1, 'P', 'WIRKS'], [100, 1, 'T', 'HNIDK'], [100, 2, 'D', 'WIRKS', 2], [100, 2, 'P', 'WIRKS', 1], [200, 1, 'A', 'WIRKS'], [400, 1, 'M', 'WIRKS']].map(([n, q, s, k, o = 1]) => ({ ZULASSUNGSNUMMER: n, SEQUENZNUMMER: q, KOMPONENTENNUMMER: 1, SORTIERUNG_ZEILENNUMMER: o, STOFF_ID: s, STOFFKATEGORIE: k, MENGE: 7.5 }))),
+  'OGD-ATC-Codes.XML': xml('ATC', [{ ATC_CODE: 'C01CA24', ATC_INDIKATIONS_BESCHREIBUNG: 'EPINEPHRINE' }]),
+  'OGD-User-Defined-Codes.XML': xml('UDC', [['TABL', 'Tablette(n)'], ['INJ', 'Pen'], ['AMP', 'Ampulle(n)']].map(([c, t]) => ({ USER_DEFINED_CODE: 'PACKAGE_UNIT', CODE_VALUE: c, SPRACH_CODE: 'D', BESCHREIBUNG_1: t }))) }); };
+ok(lies(ogd('2027-01-31')).liste.map(({ suche, ...a }) => Object.values(a)), [['100-1', 'Schmerzfrei 500 mg, Tabletten', 'paracetamolum', '10 / 100 Tablette(n)', 'B, D', false], ['100-2', 'Schmerzfrei & Schlaf, Dragées', 'paracetamolum, diphenhydramini hydrochloridum', '5 Tablette(n)', 'D', false],
+  ['200-1', 'Notpen, Injektionslösung', 'adrenalinum', '2 x 0,3 mg Pen', 'B', false], ['400-1', 'Morphium 10 mg/ml, Lösung', 'morphinum', '10 Ampulle(n)', 'A+', true]], 'Verzeichnis: nur zugelassene Humanarzneimittel mit Packung, ohne Mengenangabe zum Wirkstoff');
+let lieferung = ogd('2027-01-31', 5000), marke = '"eins"', anfragen = [];
+const swissmedic = http.createServer((req, res) => {
+  anfragen.push([req.url, req.headers['if-none-match'] ?? null]);
+  if (!lieferung) return res.writeHead(503).end();
+  if (req.headers['if-none-match'] === marke) return res.writeHead(304).end();
+  res.writeHead(200, { etag: marke }).end(lieferung);
+});
+await new Promise((r) => swissmedic.listen(0, '127.0.0.1', r));
+const hole = () => aktualisiere(`http://127.0.0.1:${swissmedic.address().port}/OGD.zip`).catch((e) => `Fehler: ${e.message}`);
+const apotheke = async () => (await call('nfz/lagerapotheke', { cookie: nfz })).data;
+const mittel = async (suche, cookie = nfz) => { const { status, data } = await call(`nfz/arzneimittel?suche=${encodeURIComponent(suche)}`, { cookie }); return status === 200 ? data : status; };
+const namen = async (suche) => { const m = await mittel(suche); return [m.lager.map((x) => x.name), m.verzeichnis.map((x) => x.name)]; };
+ok([(await apotheke()).verzeichnis, await namen('schmerz')], [{ stand: null, geprueft: null, fehler: null, anzahl: 0 }, [[], []]], 'Ohne Verzeichnis läuft alles weiter');
+ok([await hole(), await hole(), anfragen], ['5004 Arzneimittel, Stand 2027-01-31', 'unverändert', [['/OGD.zip', null], ['/OGD.zip', '"eins"']]], 'Verzeichnis wird geladen, danach nur noch auf Neues geprüft');
+ok([(await apotheke()).verzeichnis.stand, (await apotheke()).verzeichnis.anzahl], ['2027-01-31', 5004], 'Stand und Anzahl sind sichtbar');
+ok([await namen('paracetamol'), await namen('SCHMERZFREI 500'), await namen('Dragees schlaf'), await namen('Epinephrin'), await namen('diphenhydramin')],
+  [[[], ['Schmerzfrei 500 mg, Tabletten', 'Schmerzfrei & Schlaf, Dragées']], [[], ['Schmerzfrei 500 mg, Tabletten']], [[], ['Schmerzfrei & Schlaf, Dragées']], [[], ['Notpen, Injektionslösung']], [[], ['Schmerzfrei & Schlaf, Dragées']]], 'Suche nach Name, Wirkstoff und englischem Namen, ohne Akzente');
+const viel = await mittel('füllmittel');
+ok([viel.verzeichnis.length, viel.total, (await mittel('f')).total, (await mittel('%')).total, (await mittel('_ü')).total, (await mittel('altmittel')).total], [30, 5000, 0, 0, 0, 0], 'Lange Trefferlisten sind begrenzt, Sonderzeichen sind keine Platzhalter');
+ok([await mittel('schmerz', ez), await mittel('schmerz', admin), await mittel('schmerz', leitung), (await call('nfz/lagerapotheke', { cookie: admin })).status], [403, 403, 403, 403], 'Nur das Notfallzentrum sucht Medikamente und sieht die Lagerapotheke');
+
+const lagerNeu = async (body, cookie = nfz) => (await call('nfz/lagerNeu', { cookie, body }));
+const schmerz = (await lagerNeu({ arzneimittelId: '100-1' })).data.id, pen = (await lagerNeu({ arzneimittelId: '200-1' })).data.id, eigen = (await lagerNeu({ name: ' Elektrolyte ', wirkstoff: 'Salze', staerke: '5 g' })).data.id;
+ok([(await lagerNeu({ arzneimittelId: '100-1' })).status, (await lagerNeu({ name: 'elektrolyte', staerke: '5 G' })).status, (await lagerNeu({ arzneimittelId: '1-1' })).status, (await lagerNeu({ name: ' ' })).status, (await lagerNeu({ name: 'x'.repeat(201) })).status, (await lagerNeu({ name: 'x' }, admin)).status], [409, 409, 409, 400, 400, 403], 'Lagerapotheke ohne Doppelte, nur für das Notfallzentrum');
+ok([await nfzTue('lagerSpeichern', { id: pen, staerke: '0.3 mg', bemerkung: 'Schrank 2', vorraetig: 'on' }), await nfzTue('lagerSpeichern', { id: schmerz, staerke: '', bemerkung: '' }), (await apotheke()).lager.map((l) => [l.name, l.staerke, l.bemerkung, l.vorraetig, l.geaendert_von, l.zugelassen])],
+  [200, 200, [['Elektrolyte', '5 g', '', true, 'Nils NFZ', true], ['Notpen, Injektionslösung', '0.3 mg', 'Schrank 2', true, 'Nils NFZ', true], ['Schmerzfrei 500 mg, Tabletten', '', '', false, 'Nils NFZ', true]]], 'Stärke, Lagerort und Vorrat erfassen');
+ok([await namen(''), await namen('paracetamol'), await namen('epinephrine')], [[['Elektrolyte', 'Notpen, Injektionslösung', 'Schmerzfrei 500 mg, Tabletten'], []], [['Schmerzfrei 500 mg, Tabletten'], ['Schmerzfrei & Schlaf, Dragées']], [['Notpen, Injektionslösung'], []]], 'Lagerapotheke steht zuoberst, Vorrätiges zuerst, nichts doppelt');
+
+const gib = async (body) => nfzTue('eintrag', { patientId: messung, art: 'medikament', menge: '1', einheit: 'Tablette', weg: 'oral', ...body }), letzterEintrag = async () => (await protokollVon(messung)).at(-1);
+ok([await gib({ lagerId: schmerz, menge: '2', name: 'Gift', wirkstoff: 'Gift' }), (await letzterEintrag()).text, (await letzterEintrag()).medikament],
+  [200, 'Schmerzfrei 500 mg, Tabletten: 2 Tabletten, oral', { gabe: '2 Tabletten', name: 'Schmerzfrei 500 mg, Tabletten', weg: 'oral', wirkstoff: 'paracetamolum', betaeubungsmittel: false }], 'Abgabe nennt Medikament, Menge und Weg; der Name kommt nicht aus der Eingabe');
+ok([await gib({ lagerId: pen, einheit: 'Fertigspritze / Pen', weg: 'intramuskulär', text: 'Oberschenkel rechts' }), (await letzterEintrag()).text], [200, 'Notpen, Injektionslösung (0.3 mg): 1 Fertigspritze / Pen, intramuskulär. Oberschenkel rechts'], 'Ergänzte Stärke steht im Eintrag');
+ok([await gib({ arzneimittelId: '400-1', menge: '0,5', einheit: 'ml', weg: 'intravenös' }), (await letzterEintrag()).text, (await letzterEintrag()).medikament.betaeubungsmittel], [200, 'Morphium 10 mg/ml, Lösung: 0.5 ml, intravenös', true], 'Auch Medikamente ausserhalb der Lagerapotheke, Betäubungsmittel gekennzeichnet');
+ok([await gib({ text: 'Tee mit Honig' }), (await letzterEintrag()).text, (await letzterEintrag()).medikament], [200, 'Tee mit Honig', null], 'Freier Text bleibt möglich');
+const vorFalsch = (await protokollVon(messung)).length;
+ok([(await gib({ lagerId: pen, menge: '' }))[1], (await gib({ lagerId: pen, menge: '0' }))[1], (await gib({ lagerId: pen, menge: '1-2' }))[1], (await gib({ lagerId: pen, einheit: '' }))[1], (await gib({ lagerId: pen, weg: 'egal' }))[1], (await gib({ lagerId: 999 }))[0], (await gib({ arzneimittelId: '300-1' }))[0], (await gib({}))[0], (await protokollVon(messung)).length],
+  ['Menge: bitte erfassen', 'Menge: «0» ist keine gültige Zahl', 'Menge: «1-2» ist keine gültige Zahl', 'Bitte die Einheit wählen', 'Bitte die Art der Verabreichung wählen', 409, 409, 400, vorFalsch], 'Unvollständige Abgaben werden abgelehnt');
+
+lieferung = ogd('2027-02-28', 100); marke = '"zwei"';
+ok([await hole(), (await apotheke()).verzeichnis], ['Fehler: Nur 104 Arzneimittel in der Datei', { ...(await apotheke()).verzeichnis, stand: '2027-01-31', fehler: 'Nur 104 Arzneimittel in der Datei', anzahl: 5004 }], 'Eine unvollständige Datei ersetzt das Verzeichnis nicht');
+lieferung = Buffer.from('<html>Wartung</html>'); const kaputt = await hole(); lieferung = null;
+ok([kaputt, await hole(), (await apotheke()).verzeichnis.anzahl], ['Fehler: Keine ZIP-Datei', 'Fehler: Swissmedic antwortet mit 503', 5004], 'Bei Störungen gilt der bisherige Stand');
+const ohneNotpen = Object.assign(lies(ogd('2027-03-31', 5000))); ohneNotpen.liste = ohneNotpen.liste.filter((a) => a.id !== '200-1').map((a) => (a.id === '100-1' ? { ...a, name: 'Schmerzfrei N 500 mg, Tabletten' } : a));
+await (await import('../lib/arzneimittel.js')).speichere(ohneNotpen);
+ok([(await apotheke()).lager.map((l) => [l.name, l.zugelassen, l.staerke]), (await apotheke()).verzeichnis.fehler, (await protokollVon(messung)).filter((l) => l.medikament).map((l) => l.medikament.name)],
+  [[['Elektrolyte', true, '5 g'], ['Notpen, Injektionslösung', false, '0.3 mg'], ['Schmerzfrei N 500 mg, Tabletten', true, '']], null, ['Schmerzfrei 500 mg, Tabletten', 'Notpen, Injektionslösung (0.3 mg)', 'Morphium 10 mg/ml, Lösung']], 'Neues Verzeichnis: Lagerapotheke bleibt, Widerrufenes ist markiert, frühere Abgaben unverändert');
+swissmedic.close();
+ok([await nfzTue('lagerEntfernen', { id: eigen }), (await nfzTue('lagerEntfernen', { id: eigen }))[0], (await nfzTue('lagerSpeichern', { id: eigen }))[0], (await apotheke()).lager.length], [200, 409, 409, 2], 'Eintrag entfernen');
+ok([await db('els_admin', 'stamm_dev', 'SELECT * FROM medizin.lagerapotheke'), await db('els_ez', 'ez_dev', 'SELECT * FROM medizin.arzneimittel'), await db('els_nfz', 'nfz_dev', "UPDATE medizin.arzneimittel SET name='x'")], ['42501', '42501', '42501'], 'DB: Lagerapotheke und Verzeichnis nur für das Notfallzentrum');
+
+// Allergien
+const allergie = (patientId, allergien) => nfzTue('allergien', { patientId, allergien });
+ok([(await kranker(messung)).allergien, await allergie(messung, ''), (await kranker(messung)).allergien, (await letzterEintrag()).text], [null, 200, '', 'Allergien: noch nicht erfasst → keine bekannt'], '«Nicht gefragt» und «keine bekannt» sind zweierlei');
+ok([await allergie(messung, ' Penicillin '), (await letzterEintrag()).text, await allergie(messung, 'Penicillin'), (await letzterEintrag()).text, (await allergie(messung))[0], (await allergie(messung, 'x'.repeat(501)))[0]], [200, 'Allergien: keine bekannt → Penicillin', 200, 'Allergien bestätigt: Penicillin', 400, 400], 'Allergien ändern und bestätigen, das Protokoll behält beides');
+await nfzTue('armband', { patientId: messung, uid: '04ABAB00000001' }); await nfzTue('entlassen', { grundId: HEIM, patientId: messung });
+ok((await allergie(messung, 'x'))[0], 409, 'Nach der Entlassung bleiben die Allergien stehen');
+const folgefall = (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04ABAB00000001', neuerFall: true, anliegen: 'Husten' } })).data.id;
+ok([(await kranker(folgefall)).allergien, (await protokollVon(folgefall)).at(-1).text], ['Penicillin', 'Allergien aus früherem Fall übernommen: Penicillin'], 'Bekannte Allergien kommen in den nächsten Fall');
+await allergie(folgefall, ''); await nfzTue('entlassen', { grundId: HEIM, patientId: folgefall });
+const dritter = (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04ABAB00000001', neuerFall: true } })).data.id;
+ok((await kranker(dritter)).allergien, 'Penicillin', 'Eine früher genannte Allergie geht nicht durch «keine bekannt» in einem späteren Fall verloren');
+await nfzTue('entlassen', { grundId: HEIM, patientId: dritter }); await nfzTue('wiederoeffnen', { patientId: messung, anliegen: 'Schwindel' });
+
 // Fotos
 const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64')}`;
 const foto = async (datei, id = messung, cookie = nfz) => call('nfz/foto', { cookie, body: { patientId: id, datei, text: 'Schnitt linker Unterarm' } });
@@ -392,6 +502,10 @@ ok([(await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: ' 
 await nfzTue('entlassen', { patientId: messung, grundId: gruende['Behandelt / entlassen'] });
 ok([(await foto(JPEG)).status, await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'Falscher Patient' }), (await holeBild(nfz))[0], (await protokollVon(messung)).at(-1).text], [409, 200, 404, 'Foto entfernt: Falscher Patient'], 'Entfernen geht auch nach der Entlassung, der Vermerk bleibt');
 ok((await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'x' }))[0], 409, 'Foto lässt sich nur einmal entfernen');
+
+// Armband: was USB-Leser je nach Einstellung und Tastaturbelegung liefern
+ok(['04A1B2C3D4E5F6', '04a1b2c3d4e5f6\n', '04:A1:B2:C3:D4:E5:F6', '04éA1éB2éC3éD4éE5éF6', "04'A1'B2'C3'D4'E5'F6"].map((x) => liesBand(x).uid), Array(5).fill('04A1B2C3D4E5F6'), 'Bandnummer wird in allen Schreibweisen erkannt');
+ok([['', 'zuerst'], ['04A1B2C3', 'kurze'], ['1304579823465718', 'Dezimalzahl'], ['F6E5D4C3B2A104', 'rückwärts'], ['04A1B2C3D4E5F604A1', 'wurden 18'], ['Hallo', 'keine Armbandnummer']].map(([x, wort]) => !liesBand(x).uid && liesBand(x).fehler.includes(wort)), Array(6).fill(true), 'Falsches Format wird benannt');
 
 // Lagerplan (WMTS in LV95): Umrechnung gegen den Dienst REFRAME von swisstopo
 const [ost, nord] = nachLV95([8.301211, 46.502822]);
@@ -446,10 +560,12 @@ ok(/Anna|Gast|Handgelenk|Verstorben/.test(JSON.stringify(st)), false, 'Statistik
 await verwalte('typSpeichern', { name: 'Drohne', icon: 'heart' });
 await verwalte('einheitSpeichern', { name: 'Drohne 1', typId: (await stamm()).typen.find((t) => t.name === 'Drohne').id });
 const drohne = (await lageEz()).einheiten.find((x) => x.name === 'Drohne 1');
-const flug = (await neuerEinsatz({ stichwort: 'Suche', art: HILFE }, { einheiten: [drohne.id] })).data.id;
+const flug = (await neuerEinsatz({ stichwort: 'Suche', art: HILFE, prio: '3' }, { einheiten: [drohne.id] })).data.id;
 const typZahl = async () => { const t = (await stat()).typen.find((x) => x.name === 'Drohne'); return [t.einsaetze, t.einheiten, t.im_einsatz]; };
 ok(await typZahl(), [1, 1, 1], 'Einsatz zählt beim Einheitstyp');
 await call('ez/abschliessen', { cookie: ez, body: { einsatzId: flug, abschlussartId: (await lageEz()).abschlussarten.find((x) => x.aktiv).id } });
+const erledigt = (await lageEz()).einsaetze.filter((x) => x.geschlossen), zeiten = erledigt.map((x) => +new Date(x.eroeffnet));
+ok([zeiten, erledigt.some((x, i) => i && x.prio < erledigt[i - 1].prio)], [[...zeiten].sort((a, b) => b - a), true], 'Abgeschlossene Einsätze stehen nach Zeit, nicht nach Priorität');
 ok([await verwalte('einheitLoeschen', { id: drohne.id }), await verwalte('typLoeschen', { id: drohne.typ_id ?? (await stamm()).typen.find((t) => t.name === 'Drohne').id }), await typZahl()], [200, 200, [1, 0, 0]], 'Gelöschte Einheit und gelöschter Typ bleiben in der Statistik');
 const gestern = new Date(Date.parse(`${st.tag}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
 const alt = await stat(gestern);
@@ -463,7 +579,7 @@ const loesche = (c, rest, cookie = admin) => call('admin/datenLoeschen', { cooki
 ok([(await call('admin/loeschcode', { cookie: ez, body: { umfang: 'alles' } })).status, (await loesche({ id: 'x', code: 'x' }, {}, ez)).status], [403, 403], 'EZ kann keine Daten löschen');
 const vorher = (await lageEz()).einsaetze.length;
 let c = await code('einsatzdaten');
-ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 10, 2], 'Umfang wird vor dem Löschen angezeigt');
+ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 13, 2], 'Umfang wird vor dem Löschen angezeigt');
 ok([(await loesche(c, { code: 'FALSCH' })).status, (await loesche(c)).status], [400, 409], 'Falscher Code löscht nichts und verbraucht den Code');
 ok((await loesche(await code('einsatzdaten'), { verstanden: undefined })).status, 400, 'Ohne Bestätigung wird nichts gelöscht');
 const andere = (await call('login', { body: { name: 'Andere Admin', rolle: 'admin' } })).cookie;
@@ -476,7 +592,7 @@ let leer = await lageEz();
 ok([leer.einsaetze.length, leer.notrufe.length, leer.journal.map((j) => j.text)], [0, 0, ['Administration: Alle Einsatz- und Patientendaten gelöscht']], 'Übrig bleibt nur der Eintrag über das Löschen');
 ok([leer.einheiten.map((x) => x.name), leer.einheiten.every((x) => x.kategorie !== 'im_einsatz' && !x.einsatz_id)], [einheitenVorher, true], 'Einheiten bleiben und sind frei');
 const nachLoeschen = (await call('nfz/uebersicht', { cookie: nfz })).data;
-ok([nachLoeschen.angemeldet, nachLoeschen.patienten], [[], []], 'Patienten sind gelöscht');
+ok([nachLoeschen.angemeldet, nachLoeschen.patienten, (await apotheke()).lager.length], [[], [], 2], 'Patienten sind gelöscht, die Lagerapotheke bleibt');
 ok([nachLoeschen.raeume.length > 0, nachLoeschen.raeume.some((r) => r.kategorie === 'belegt')], [true, false], 'Räume bleiben, keiner ist mehr belegt');
 
 ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).status, 200, 'Personenliste zu den Armbändern bleibt');
@@ -489,4 +605,5 @@ leer = await lageEz();
 ok([leer.einsaetze.length, leer.einheiten.length, leer.journal.length, (await stamm()).raeume.length], [0, 0, 1, 0], 'Keine Einsätze, Einheiten und Räume mehr');
 ok(await startwerte(), frisch, 'Einstellungen entsprechen einer frischen Installation');
 ok((await stamm()).zuordnungen.length, 1, 'Rollenzuordnung bleibt');
+ok([(await apotheke()).lager, (await apotheke()).verzeichnis.anzahl], [[], 5003], 'Lagerapotheke ist leer, das Verzeichnis von Swissmedic bleibt');
 ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).data, { unbekannt: true }, 'Personenliste ist gelöscht');

@@ -25,6 +25,7 @@ const MENUE = [
     ['raumtypen', 'Raumtypen', 'shapes', Raumtypen],
     ['raumstatus', 'Raumstatus', 'list-ordered', Raumstatus],
     ['auslastung', 'Auslastung', 'gauge', Auslastung],
+    ['sichtung', 'Sichtung', 'clipboard-check', Sichtungsstufen],
     ['vitalwerte', 'Vitalwerte', 'activity', Vitalwerte],
     ['entlassungsgruende', 'Entlassungsgründe', 'log-out', Entlassungsgruende]]],
   ['System', [
@@ -63,8 +64,8 @@ export default function Admin() {
   </div>;
 }
 
-/** Eine Zeile zum Bearbeiten, ohne `eintrag` zum Anlegen. */
-function Zeile({ tue, ziel, eintrag, name = eintrag?.name, zusatz, gesperrt, children }) {
+/** Eine Zeile zum Bearbeiten, ohne `eintrag` zum Anlegen. `fest`: laesst sich nicht loeschen. */
+function Zeile({ tue, ziel, eintrag, name = eintrag?.name, zusatz, gesperrt, fest, children }) {
   const [runde, setRunde] = useState(0); // leert das Formular nach dem Anlegen
   const speichern = async (ev) => {
     const r = await tue(`${ziel}Speichern`, { ...felder(ev), ...zusatz, id: eintrag?.id });
@@ -74,7 +75,7 @@ function Zeile({ tue, ziel, eintrag, name = eintrag?.name, zusatz, gesperrt, chi
   return <form key={runde} className={`stamm ${eintrag ? '' : 'neu'}`} onSubmit={speichern}>
     {children}
     <button className="haupt">{eintrag ? 'Speichern' : 'Hinzufügen'}</button>
-    {eintrag && <button type="button" disabled={Boolean(gesperrt)} title={gesperrt || undefined} onClick={loeschen}>Löschen</button>}
+    {eintrag && !fest && <button type="button" disabled={Boolean(gesperrt)} title={gesperrt || undefined} onClick={loeschen}>Löschen</button>}
   </form>;
 }
 // Als Schluessel einer Zeile: Aenderungen von anderen erscheinen, ohne laufende Eingaben in anderen Zeilen zu stoeren
@@ -266,6 +267,22 @@ function Auslastung({ d, tue }) {
   </>;
 }
 
+function Sichtungsstufen({ d, tue }) {
+  const { wartezeit_warnung: warnung } = d.raumeinstellung;
+  return <>
+    <p>Fünf Stufen nach dem Manchester Triage System, 1 ist die dringendste. Die Wartezeit gilt bis zum Arztkontakt. Ohne Angabe bei der Reevaluation ist keine vorgesehen.</p>
+    {d.sichtungsstufen.map((s) => <Zeile key={stand(s)} tue={tue} ziel="sichtungsstufe" eintrag={s} fest>
+      <b>{s.id}</b><input name="name" defaultValue={s.name} aria-label={`Name der Stufe ${s.id}`} required /><input name="farbe" type="color" defaultValue={s.farbe} aria-label="Farbe" />
+      <label>Wartezeit max. <input name="wartezeit" type="number" min="0" max="1440" defaultValue={s.wartezeit} required /> min</label>
+      <label>Reevaluation alle <input name="reevaluation" type="number" min="1" max="1440" defaultValue={s.reevaluation ?? ''} /> min</label>
+      <textarea name="beschreibung" rows="2" defaultValue={s.beschreibung} aria-label={`Beschreibung der Stufe ${s.id}`} placeholder="Typische Beispiele" /></Zeile>)}
+    <h2>Warnung bei der Wartezeit</h2>
+    <form key={warnung} className="stamm neu" onSubmit={(ev) => tue('wartezeitWarnungSpeichern', felder(ev))}>
+      <label>Gelb ab <input name="prozent" type="number" min="1" max="99" defaultValue={warnung} required /> % der maximalen Wartezeit</label><button className="haupt">Speichern</button></form>
+    <p><span className="zeit bald">Gelb: bald erreicht</span> <span className="zeit ueber">Rot: erreicht oder überschritten</span></p>
+  </>;
+}
+
 const VITALTYP = { zahl: 'Zahl', blutdruck: 'Zwei Zahlen (z.B. 120 / 80)', text: 'Freitext' };
 function Vitalwerte({ d, tue }) {
   return <>
@@ -341,7 +358,7 @@ function Darstellung({ d, tue }) {
 
 const UMFANG = {
   einsatzdaten: ['Einsatz- und Patientendaten', 'Einsätze, Notrufe, Journal, Patienten, Behandlungsprotokolle und Fotos. Einheiten, Einstellungen und die Personenliste zu den Armbändern bleiben.'],
-  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten, Abschlussarten, Vitalwerte und Entlassungsgründe gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
+  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume, eigenen Logos und die Lagerapotheke. Typen, Status, Einsatzmaske, Stichwörter, Arten, Abschlussarten, Sichtungsstufen, Vitalwerte und Entlassungsgründe gehen auf die Startwerte zurück. Rollenzuordnung und Arzneimittelverzeichnis bleiben.'],
 };
 const BESTAND = { einsaetze: 'Einsätze', notrufe: 'Notrufe', journal: 'Journaleinträge', patienten: 'Patienten' };
 

@@ -2,13 +2,14 @@
 import { useEffect, useState } from 'react';
 import Aufnahme from './aufnahme.js';
 import Behandlung from './behandlung.js';
+import Lagerapotheke from './lagerapotheke.js';
 import { useDaten } from './daten.js';
 import { Icon } from './lucide.js';
 import { anwesend, freiePlaetze, wartende } from './nfz-teile.js';
 
 const summe = (zahlen) => zahlen.reduce((a, b) => a + b, 0);
 
-/** Zwei Seiten: Empfang und Raumuebersicht, daneben die Behandlung. Die Seite steht in der Adresse, so kann jeder Arbeitsplatz seine offen haben. */
+/** Drei Seiten: Empfang und Raumuebersicht, Behandlung, Lagerapotheke. Die Seite steht in der Adresse, so kann jeder Arbeitsplatz seine offen haben. */
 export default function NFZ() {
   const [d, tue, meldung] = useDaten('nfz/uebersicht');
   const [ort, setOrt] = useState(['aufnahme']);
@@ -20,7 +21,7 @@ export default function NFZ() {
     return () => removeEventListener('hashchange', lies);
   }, []);
   if (!d) return <p>{meldung || 'Lade …'}</p>;
-  const behandlung = ort[0] === 'behandlung';
+  const seite = ['behandlung', 'lagerapotheke'].includes(ort[0]) ? ort[0] : 'aufnahme';
   const oeffnen = (id) => { location.hash = id ? `behandlung/${id}` : 'behandlung'; };
 
   const da = anwesend(d), wartend = wartende(d);
@@ -30,8 +31,9 @@ export default function NFZ() {
   return <>
     <div className="nfz-leiste">
       <nav aria-label="Notfallzentrum">
-        <a href="#aufnahme" aria-current={behandlung ? undefined : 'page'}><Icon name="door-open" /> Aufnahme und Räume</a>
-        <a href="#behandlung" aria-current={behandlung ? 'page' : undefined}><Icon name="stethoscope" /> Behandlung</a></nav>
+        <a href="#aufnahme" aria-current={seite === 'aufnahme' ? 'page' : undefined}><Icon name="door-open" /> Aufnahme und Räume</a>
+        <a href="#behandlung" aria-current={seite === 'behandlung' ? 'page' : undefined}><Icon name="stethoscope" /> Behandlung</a>
+        <a href="#lagerapotheke" aria-current={seite === 'lagerapotheke' ? 'page' : undefined}><Icon name="pill-bottle" /> Lagerapotheke</a></nav>
       <div className="kennzahlen">
         <span title="Von der EZ angemeldet, noch nicht eingetroffen"><Icon name="ambulance" /> <b>{d.angemeldet.length}</b> unterwegs</span>
         <span><Icon name="armchair" /> <b>{wartend.length}</b> wartend</span>
@@ -39,7 +41,7 @@ export default function NFZ() {
         <span className={`auslastung ${ampel}`}><b>{frei}</b> von {plaetze} Plätzen frei{plaetze > 0 && ` · ${Math.floor(auslastung)} % ausgelastet`}</span></div>
     </div>
     {meldung && <div className="fehler" role="alert">{meldung}</div>}
-    {behandlung ? <Behandlung d={d} tue={tue} oeffnen={oeffnen} fallId={Number(ort[1]) || null} anmeldung={anmeldung} setAnmeldung={setAnmeldung} />
+    {seite === 'lagerapotheke' ? <Lagerapotheke /> : seite === 'behandlung' ? <Behandlung d={d} tue={tue} oeffnen={oeffnen} fallId={Number(ort[1]) || null} anmeldung={anmeldung} setAnmeldung={setAnmeldung} />
       : <Aufnahme d={d} tue={tue} oeffnen={oeffnen} anmeldung={anmeldung} setAnmeldung={setAnmeldung} />}
   </>;
 }

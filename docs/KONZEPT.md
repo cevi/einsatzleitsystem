@@ -40,6 +40,8 @@ Stichwörter sind Vorschläge für die Einsatzmaske. Ein bekanntes Stichwort set
 ## Notfallzentrum
 Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), Behandlungsplätze und die Akte daneben.
 - **Ersteinschätzung:** Gesundheitsangabe. Sie steht im Behandlungsprotokoll; im Einsatzjournal steht nur, dass es eine gibt.
+- **Sichtung:** Manchester Triage System mit fünf festen Stufen. Name, Farbe, maximale Wartezeit bis zum Arztkontakt, Reevaluation und Beschreibung sind im Admin-Bereich einstellbar (`medizin.sichtungsstufe`). Ohne Sichtung steht jemand im Wartezimmer gleich nach Stufe 1, weil es eine sein könnte. Dieselbe Stufe nochmals zu wählen, hält eine Reevaluation im Protokoll fest.
+- **Wartezeit:** Im Wartezimmer wird sie gelb ab 80 % der maximalen Wartezeit (einstellbar) und rot, sobald diese erreicht ist. Eine neue Sichtung setzt sie nicht zurück, ein Wechsel des Raums schon. In Räumen bleibt sie neutral, weil das System den Arztkontakt nicht kennt. An die Reevaluation erinnert es nicht.
 - **Räume:** Die Anzahl Plätze gehört zum einzelnen Raum und lässt sich nicht unter die Anzahl anwesender Patienten senken. Name, Typ, Icon, Status und Farbe sind im Admin-Bereich einstellbar, das Verhalten hängt an der Kategorie (frei, belegt, gesperrt).
 - **Automatische Status:** Beim Zuordnen «Belegt», nach Entlassung oder Verlegung «Desinfizierung». Beides ist im Admin-Bereich einstellbar.
 - **Mehrere Plätze** (z.B. Kurzbehandlung): Der Raum bleibt «Frei», bis der letzte Platz vergeben ist, und wird danach wieder «Frei» statt «Desinfizierung». Von Hand auf «Belegt» gesetzt nimmt er niemanden mehr auf, bis jemand geht.
@@ -48,8 +50,13 @@ Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), B
 - **Entlassungsgründe:** Im Admin-Bereich einstellbar. Eine Fehleingabe wird am geschlossenen Fall mit Begründung korrigiert, das Protokoll behält beide Einträge. «Datenbankkorrektur» als eigener Grund (THOT) fehlt bewusst: Er würde den wahren Verbleib verdecken. Für versehentlich angelegte Fälle gibt es «Irrtümlich erfasst».
 - **Unterwegs:** Von der EZ angemeldet und noch nicht aufgenommen. «Kommt nicht» erledigt Anmeldungen, die nie eintreffen.
 - **Auslastung:** Anteil nicht freier Plätze, gesperrte Räume zählen mit. Startwerte: Gelb ab 70 %, Rot ab 90 % oder wenn nichts mehr frei ist.
-- **Zwei Seiten:** «Aufnahme und Räume» für den Empfang (wer kommt, wartet, liegt wo; Sichtung und Raum gleich nach der Aufnahme), «Behandlung» für die Akte. Die Seite steht in der Adresse (`#aufnahme`, `#behandlung/12`), so kann jeder Arbeitsplatz seine offen haben.
+- **Drei Seiten:** «Aufnahme und Räume» für den Empfang (wer kommt, wartet, liegt wo; Sichtung und Raum gleich nach der Aufnahme), «Behandlung» für die Akte, «Lagerapotheke» für den Vorrat. Die Seite steht in der Adresse (`#aufnahme`, `#behandlung/12`), so kann jeder Arbeitsplatz seine offen haben.
 - **Vitalwerte:** Felder, Einheit und möglicher Bereich sind im Admin-Bereich einstellbar (`medizin.vitalfeld`). Der Bereich fängt Tippfehler ab und ist kein Normalwert, das System beurteilt nichts. Jede Messung speichert Bezeichnung und Einheit mit.
+- **Medikamente:** Der Eintrag nennt Medikament, Menge, Einheit und Verabreichung und speichert Name und Wirkstoff mit; freier Text bleibt möglich. Gesucht wird in der lokalen Kopie, keine Anfrage verlässt das System. Das System schlägt keine Dosis vor und warnt nicht vor Allergien oder Wechselwirkungen: Das wäre eine Entscheidungshilfe und möglicherweise ein Medizinprodukt.
+- **Arzneimittelverzeichnis:** Offene Daten von Swissmedic ([opendata.swiss](https://opendata.swiss/de/dataset/daten-von-human-und-tierarzneimitteln), «Freie Nutzung»), eine Zeile je Stärke und Form. Der eigene Dienst `arzneimittel` liest sie ein, damit die Einsatzzentrale dabei nicht stockt. Eine unvollständige Datei ersetzt den bisherigen Stand nicht.
+- **Keine Wirkstoffmenge:** Die deklarierte Menge zeigt das System bewusst nicht. Sie weicht teils von der Stärke im Namen ab (MST Continus 30 mg: 22.56 mg Morphinbase), und bei Flüssigkeiten fehlt die Bezugsmenge.
+- **Lagerapotheke:** Führt das Personal des Notfallzentrums selbst (`medizin.lagerapotheke`), nicht die Administration. Vorrätig ja oder nein, keine Bestände. Endet eine Zulassung, bleibt der Eintrag und ist markiert.
+- **Allergien:** Stehen im Kopf des Falls und bei der Abgabe. «Noch nicht erfasst» und «keine bekannt» sind zweierlei. Bekannte Allergien kommen in den nächsten Fall derselben Person, «keine bekannt» nicht.
 - **Fotos:** Im Fall oder mit dem Smartphone unter `/foto`. Der Browser verkleinert auf 2000 Pixel und zeichnet neu, dabei fallen Aufnahmeort und Gerätedaten weg. Nur das Notfallzentrum sieht sie, jeder Abruf wird festgehalten, der Browser speichert sie nicht zwischen. Ein falsches Foto lässt sich mit Begründung entfernen; das Bild ist dann weg, der Vermerk bleibt. In älteren Sicherungen der Datenbank ist es noch enthalten.
 - **Armband am Smartphone:** Direkt im Browser nur mit Chrome auf Android und nur über HTTPS (Web NFC). Safari auf dem iPhone kann es nicht, dort wählt man die Person aus der Liste.
 - **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Behandlung», «Entlassen».
@@ -95,6 +102,15 @@ Die OAuth-Applikation «Einsatzleitsystem conveniat27» steht auf der Testinstan
 3. **Personenliste:** Band-UID, Name, Ceviname, Geburtsdatum, Hof aus den Collections wristbands und bill-participants,
    regelmässig in die Tabelle medizin.person kopiert, inklusive Sperrungen. So funktioniert die Erkennung auch ohne Internet.
 
+## Anleitungen
+Das Info-Symbol in der Kopfzeile öffnet die Anleitung zur aktuellen Seite. `/anleitung` zeigt dasselbe in einem eigenen Fenster.
+- Texte und Filme stehen zusammen in `lib/anleitungen.js`. Jeder Schritt hat einen Satz und die Handlung, die der Film dazu ausführt.
+- Filme sind keine Aufnahmen. Sie bedienen die echte Oberfläche mit erfundenen Daten und folgen darum jeder Änderung am Aussehen. Statt des Servers antwortet `app/anleitung/beispiel.js` im Browser. Filme lesen und schreiben keine echten Daten.
+- **Jede Änderung an Oberfläche oder Abläufen führt auch die Anleitung nach.** Danach müssen zwei Prüfungen durchlaufen:
+  - `/anleitung/pruefung` spielt alle Filme ohne Wartezeit durch und nennt Schritte, deren Knopf oder Feld es nicht mehr gibt.
+  - `npm run test:anleitungen` vergleicht den Beispiel-Server mit dem echten und verlangt für jede Seite der Administration ein Thema.
+- Ändern sich die Startwerte in `db/`, auch `app/anleitung/stammdaten.json` anpassen.
+
 ## Karte
 Eigenes Fenster (/karte, nur EZ), Auswahl wird mit dem Hauptfenster abgeglichen. Übernommen aus conveniat-webpage: Kartenstil (MIT), MapLibre, swisstopo-Kacheln und Datenformat der Lagerobjekte.
 Die React-Komponenten sind nicht übernommen, sie hängen an tRPC, Tailwind und der App.
@@ -105,7 +121,9 @@ Die React-Komponenten sind nicht übernommen, sie hängen an tRPC, Tailwind und 
 - Einheiten haben keine eigene Position, sie erscheinen beim Einsatz.
 
 ## Armband
-Der Prototyp nimmt die UID als Texteingabe an, passend für USB-Leser, die wie eine Tastatur arbeiten.
+Die Bänder sind NTAG213 (13,56 MHz), gelesen wird die UID mit 14 Hex-Zeichen. Am PC passen USB-Leser, die wie eine Tastatur arbeiten, unter Linux ohne Treiber.
+Einstellung des Lesers: UID hexadezimal, 7 Byte, nicht umgekehrt. Trennzeichen und Enter am Schluss sind erlaubt, aber nicht nötig: Eine vollständige Nummer schickt `app/armband.js` selbst ab. Liefert der Leser etwas anderes, steht der Grund beim Feld.
+Der Cursor muss im Armbandfeld stehen.
 Die UID allein beweist nicht, dass das Band echt ist: Name und Geburtsdatum mit der Person abgleichen.
 Eine Signaturprüfung wie in der App braucht einen PC/SC-Leser und eine zusätzliche Komponente.
 
