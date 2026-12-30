@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { EINTRAGSARTEN, PROTOKOLLART } from '../lib/konstanten.js';
+import { Armband } from './armband.js';
 import { FotoErfassen } from './bildwahl.js';
 import { api, felder, uhr } from './daten.js';
 import { Icon } from './lucide.js';
@@ -9,8 +10,8 @@ import { Grund, Ortswahl, Sichtung, Sichtungszeichen, Wartezeit, besuch, drin, f
 export default function Behandlung({ d, tue, oeffnen, fallId, anmeldung, setAnmeldung }) {
   const [suche, setSuche] = useState('');
   const [band, setBand] = useState({ nummer: 0, unbekannt: false });
-  const lies = (ev) => {
-    const fall = fallZu(d, felder(ev).uid);
+  const lies = (uid) => {
+    const fall = fallZu(d, uid);
     setBand({ nummer: band.nummer + 1, unbekannt: !fall });
     if (fall) oeffnen(fall.id);
   };
@@ -24,8 +25,7 @@ export default function Behandlung({ d, tue, oeffnen, fallId, anmeldung, setAnme
   return <main className={`behandlung ${fallId ? 'mit-fall' : ''}`}>
     <aside>
       <section><h2>Patienten</h2>
-        <form key={band.nummer} className="aufnahme" onSubmit={lies}>
-          <input name="uid" placeholder="Armband an Leser halten" aria-label="Fall über Armband öffnen" autoComplete="off" autoFocus={!fallId} required /></form>
+        <Armband key={band.nummer} className="aufnahme" label="Fall über Armband öffnen" autoFocus={!fallId || band.nummer > 0} onBand={lies} />
         {band.unbekannt && <p className="hinweis" role="alert">Zu diesem Armband gibt es keinen Fall. Bitte zuerst <a href="#aufnahme">aufnehmen</a>.</p>}
         {!gruppen.length && <p>Niemand da.</p>}
         {gruppen.map(([id, name, leute]) => <div key={id} className="gruppe"><h3>{name}</h3>{leute.map(zeile)}</div>)}
@@ -83,8 +83,7 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
           <section><h2>Foto</h2><FotoErfassen speichern={(body) => schreibe('foto', body)} /></section>
           <section><h2>Besuch</h2>
             <Grund key={p.anliegen} x={p} tue={tue} />
-            {!p.uid && <form onSubmit={(ev) => schreibe('armband', felder(ev))}>
-              <input name="uid" className="breit" placeholder="Armband nachtragen: an Leser halten" aria-label="Armband nachtragen" autoComplete="off" required /><button>Zuordnen</button></form>}
+            {!p.uid && <Armband breit label="Armband nachtragen" placeholder="Armband nachtragen: an Leser halten" onBand={(uid) => schreibe('armband', { uid })}><button>Zuordnen</button></Armband>}
             <details><summary>Entlassen …</summary>
               <form onSubmit={(ev) => schreibe('entlassen', felder(ev))}>
                 <Gruende d={d} />

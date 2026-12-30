@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Anmeldung, useMe } from '../anmeldung.js';
+import { Armband } from '../armband.js';
 import { FotoErfassen } from '../bildwahl.js';
-import { api, felder, useDaten } from '../daten.js';
+import { api, useDaten } from '../daten.js';
 import { Kopf } from '../kopf.js';
 import { Icon } from '../lucide.js';
 import { Sichtungszeichen, anwesend, besuch, fallZu, patientId, person } from '../nfz-teile.js';
@@ -61,7 +62,7 @@ function Erfassen() {
       {anwesend(d).map((x) => <button key={x.id} className={`patient listenzeile ${x.sichtung}`} onClick={() => { stopp(); setHinweis(''); setId(x.id); }}>
         <Sichtungszeichen x={x} /><span><b>{x.name}</b> <small>{patientId(x.id)}</small><br />{d.raeume.find((r) => r.id === x.raum_id)?.name ?? 'Wartezimmer'}</span></button>)}
       {!anwesend(d).length && <p>Niemand ist aufgenommen.</p>}
-      <details><summary>Armbandnummer eintippen</summary><form onSubmit={(ev) => band(felder(ev).uid)}><input name="uid" className="breit" placeholder="z.B. 04A1B2C3D4E5F6" aria-label="Armbandnummer" autoComplete="off" required /><button>Suchen</button></form></details>
+      <details><summary>Armbandnummer eintippen</summary><Armband breit label="Armbandnummer" placeholder="z.B. 04A1B2C3D4E5F6" onBand={band}><button>Suchen</button></Armband></details>
     </section>}
   </main>;
 }

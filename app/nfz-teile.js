@@ -1,4 +1,5 @@
 'use client';
+import { liesBand } from '../lib/band.js';
 import { uhr } from './daten.js';
 import { Icon } from './lucide.js';
 
@@ -21,7 +22,7 @@ export const freiePlaetze = (d, r) => (r.kategorie === 'frei' ? Math.max(0, r.pl
 
 /** Fall zu einem gelesenen Armband: der laufende, sonst der letzte. */
 export function fallZu(d, band) {
-  const uid = String(band ?? '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+  const { uid } = liesBand(band);
   const faelle = uid ? d.patienten.filter((x) => x.uid === uid) : [];
   return faelle.find((x) => !x.geschlossen) ?? faelle.sort((a, b) => b.id - a.id)[0];
 }

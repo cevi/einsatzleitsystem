@@ -1,5 +1,6 @@
 // Gegen einen laufenden Server mit frischer Datenbank: npm test
 import assert from 'node:assert/strict';
+import { liesBand } from '../lib/band.js';
 import { nachLV95, plane } from '../lib/wmts.js';
 import pg from 'pg';
 
@@ -392,6 +393,9 @@ await nfzTue('entlassen', { patientId: messung, grundId: gruende['Behandelt / en
 ok([(await foto(JPEG)).status, await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'Falscher Patient' }), (await holeBild(nfz))[0], (await protokollVon(messung)).at(-1).text], [409, 200, 404, 'Foto entfernt: Falscher Patient'], 'Entfernen geht auch nach der Entlassung, der Vermerk bleibt');
 ok((await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'x' }))[0], 409, 'Foto lässt sich nur einmal entfernen');
 
+// Armband: was USB-Leser je nach Einstellung und Tastaturbelegung liefern
+ok(['04A1B2C3D4E5F6', '04a1b2c3d4e5f6\n', '04:A1:B2:C3:D4:E5:F6', '04éA1éB2éC3éD4éE5éF6', "04'A1'B2'C3'D4'E5'F6"].map((x) => liesBand(x).uid), Array(5).fill('04A1B2C3D4E5F6'), 'Bandnummer wird in allen Schreibweisen erkannt');
+ok([['', 'zuerst'], ['04A1B2C3', 'kurze'], ['1304579823465718', 'Dezimalzahl'], ['F6E5D4C3B2A104', 'rückwärts'], ['04A1B2C3D4E5F604A1', 'wurden 18'], ['Hallo', 'keine Armbandnummer']].map(([x, wort]) => !liesBand(x).uid && liesBand(x).fehler.includes(wort)), Array(6).fill(true), 'Falsches Format wird benannt');
 
 // Lagerplan (WMTS in LV95): Umrechnung gegen den Dienst REFRAME von swisstopo
 const [ost, nord] = nachLV95([8.301211, 46.502822]);

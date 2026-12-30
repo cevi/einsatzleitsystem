@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { Armband } from './armband.js';
 import { felder, uhr } from './daten.js';
 import { Icon } from './lucide.js';
 import { Grund, Ortswahl, Sichtung, Sichtungszeichen, Wartezeit, besuch, dauer, drin, patientId, person, wartende } from './nfz-teile.js';
@@ -43,11 +44,10 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
               <button onClick={() => confirm(`«${a.stichwort}» kommt nicht ins Notfallzentrum?`) && tue('nfz/kommtNicht', { anmeldungId: a.id })}>Kommt nicht</button></>}</div></div>)}
       </section>
       <section><h2>Aufnahme{anmeldung ? `: ${anmeldung.stichwort}` : ''}</h2>
-        {!scan ? <form key={nummer} className="aufnahme" onSubmit={(ev) => aufnehmen(felder(ev))}>
-          <input name="uid" placeholder="Armband an Leser halten" aria-label="Armband" autoComplete="off" autoFocus required />
+        {!scan ? <Armband key={nummer} className="aufnahme" label="Armband" autoFocus onBand={(uid) => aufnehmen({ uid })}>
           <button className="haupt">Weiter</button>
           <button type="button" onClick={() => { setZuletzt(null); setScan({ ohneBand: true }); }}>Ohne Armband …</button>
-        </form>
+        </Armband>
         : scan.auswahl ? <form className="aufnahme" onSubmit={(ev) => weiterMit(felder(ev))}>
           <p><b>{scan.name}</b> war schon hier. Womit geht es weiter?</p>
           {scan.auswahl.map((f) => <div key={f.id} className="fallwahl"><label><input type="radio" name="fall" value={f.id} required />

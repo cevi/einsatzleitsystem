@@ -104,7 +104,9 @@ Die React-Komponenten sind nicht übernommen, sie hängen an tRPC, Tailwind und 
 - Einheiten haben keine eigene Position, sie erscheinen beim Einsatz.
 
 ## Armband
-Der Prototyp nimmt die UID als Texteingabe an, passend für USB-Leser, die wie eine Tastatur arbeiten.
+Die Bänder sind NTAG213 (13,56 MHz), gelesen wird die UID mit 14 Hex-Zeichen. Am PC passen USB-Leser, die wie eine Tastatur arbeiten, unter Linux ohne Treiber.
+Einstellung des Lesers: UID hexadezimal, 7 Byte, nicht umgekehrt. Trennzeichen und Enter am Schluss sind erlaubt, aber nicht nötig: Eine vollständige Nummer schickt `app/armband.js` selbst ab. Liefert der Leser etwas anderes, steht der Grund beim Feld.
+Der Cursor muss im Armbandfeld stehen.
 Die UID allein beweist nicht, dass das Band echt ist: Name und Geburtsdatum mit der Person abgleichen.
 Eine Signaturprüfung wie in der App braucht einen PC/SC-Leser und eine zusätzliche Komponente.
 
