@@ -2,6 +2,8 @@
  * Spielt die Schritte einer Anleitung in einem Fenster vor: Mauszeiger, Eingaben, Hervorhebungen.
  * Ein Ziel ist «knopf:Text», «feld:Beschriftung», «abschnitt:Titel» oder «css:Selektor». Findet es sich nicht, ist die Anleitung veraltet.
  */
+import { feldzeit } from '../../lib/zeit.js';
+
 const glatt = (t) => (t ?? '').replace(/\s+/g, ' ').trim();
 const sichtbar = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
 const beginnt = (e, text) => glatt(e.textContent).startsWith(text) || e.getAttribute('aria-label') === text;
@@ -74,6 +76,16 @@ export function regie({ tempo = 1, ereignis, pause = () => false }) {
       liste.style.display = 'none';
       setze(e, o.value, 'change');
       await warte(350);
+    },
+    /** Datum und Uhrzeit, `vor` Minuten zurueck. */
+    zeit: async (ziel, vor) => { const e = await zu(ziel); await druck(); setze(e, feldzeit(Date.now() - vor * 60_000), 'input'); hebeHervor(e); await warte(1200); ring.style.opacity = 0; },
+    dokument: async (ziel, name) => {
+      const e = await finde(ziel), knopf = e.closest('label');
+      vorne(); insBild(knopf); await bewege(mitte(knopf)); await druck();
+      const datei = new DataTransfer();
+      datei.items.add(new File(['%PDF-1.4'], name, { type: 'application/pdf' }));
+      e.files = datei.files; e.dispatchEvent(new Event('change', { bubbles: true }));
+      await warte(800);
     },
     taste: async (name, code, wirkt) => {
       hebeHervor(await finde(wirkt));

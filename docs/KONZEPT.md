@@ -7,7 +7,7 @@
 | Einsatzjournal lesen und schreiben | ja | nur lesen | nein | nein, Änderungen an Stammdaten werden eingetragen |
 | Wallboard und Tagesrapport | ja | ja | nein | nein |
 | Patient anmelden (Einsatznummer, Stichwort, Ersteinschätzung) | ja, Einschätzung danach nicht mehr lesbar | nein | sieht Anmeldung | nein |
-| Patienten, Behandlungsprotokolle und Fotos | nein | nein | ja | nein |
+| Patienten, Behandlungsprotokolle, Fotos und Dokumente | nein | nein | ja | nein |
 | Personendaten zum Armband | nein | nein | ja | nein |
 | Einheiten, Status, Einsatzmaske, Listen, Logos und Rollenzuordnung verwalten | nein | nein | nein | ja |
 | Räume belegen, Raumstatus ändern | nein | nein | ja | nein |
@@ -58,6 +58,11 @@ Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), B
 - **Lagerapotheke:** Führt das Personal des Notfallzentrums selbst (`medizin.lagerapotheke`), nicht die Administration. Vorrätig ja oder nein, keine Bestände. Endet eine Zulassung, bleibt der Eintrag und ist markiert.
 - **Allergien:** Stehen im Kopf des Falls und bei der Abgabe. «Noch nicht erfasst» und «keine bekannt» sind zweierlei. Bekannte Allergien kommen in den nächsten Fall derselben Person, «keine bekannt» nicht.
 - **Fotos:** Im Fall oder mit dem Smartphone unter `/foto`. Der Browser verkleinert auf 2000 Pixel und zeichnet neu, dabei fallen Aufnahmeort und Gerätedaten weg. Nur das Notfallzentrum sieht sie, jeder Abruf wird festgehalten, der Browser speichert sie nicht zwischen. Ein falsches Foto lässt sich mit Begründung entfernen; das Bild ist dann weg, der Vermerk bleibt. In älteren Sicherungen der Datenbank ist es noch enthalten.
+- **Dokumente:** Nur PDF bis 10 MB, in derselben Tabelle und mit denselben Regeln wie Fotos (`medizin.bild`). Andere Formate könnten Makros enthalten. Der Inhalt wird nicht verändert und nicht auf Schadsoftware geprüft.
+- **Nachträge:** `zeit` ist der Zeitpunkt des Eintragens und lässt sich nicht wählen, `geschehen` der Zeitpunkt des Ereignisses. Das Protokoll ordnet nach `geschehen` und nennt bei Nachträgen beide. Eingaben gelten immer in Schweizer Zeit.
+- **SAMPLER:** Jede Befragung ist ein Eintrag mit den geänderten Buchstaben, der letzte Eintrag je Buchstabe gilt. «A» schreibt die Allergien im Kopf des Falls, damit es nicht zwei Stände gibt.
+- **Sauerstoff und Infusion:** Je eine Tabelle (`medizin.sauerstoff`, `medizin.infusion`) mit gemeinsamen Regeln (`lib/gaben.js`), weil sich Menge, Lösung und Ende ändern. Jede Änderung steht mit altem und neuem Wert im Protokoll. Mehr als 30 l/min gelten als Tippfehler, beurteilt wird nichts. Was bei der Entlassung noch läuft, erhält deren Zeitpunkt als Ende und steht als «noch vorhanden» im Protokoll.
+- **Übergabeprotokoll:** `/uebergabe#12` druckt über den Browser, ohne eigene PDF-Erzeugung. Name, Geburtsdatum und Fallnummer stehen auf jeder Seite. Jeder Druck über den Knopf ergibt einen Eintrag im Protokoll, Drucken über das Menü des Browsers nicht. Ein Fall behält das Protokoll auch nach der Entlassung.
 - **Armband am Smartphone:** Direkt im Browser nur mit Chrome auf Android und nur über HTTPS (Web NFC). Safari auf dem iPhone kann es nicht, dort wählt man die Person aus der Liste.
 - **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Behandlung», «Entlassen».
 
