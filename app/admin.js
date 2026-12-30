@@ -23,7 +23,9 @@ const MENUE = [
   ['Notfallzentrum', [
     ['raeume', 'Räume', 'door-open', Raeume],
     ['raumtypen', 'Raumtypen', 'shapes', Raumtypen],
-    ['raumstatus', 'Raumstatus', 'list-ordered', Raumstatus]]],
+    ['raumstatus', 'Raumstatus', 'list-ordered', Raumstatus],
+    ['auslastung', 'Auslastung', 'gauge', Auslastung],
+    ['entlassungsgruende', 'Entlassungsgründe', 'log-out', Entlassungsgruende]]],
   ['System', [
     ['rollen', 'Rollen und Cevi.DB', 'key-round', Rollen],
     ['darstellung', 'Logos', 'image', Darstellung],
@@ -244,11 +246,34 @@ function Raumstatus({ d, tue }) {
     </Sortierbar>
     <Zeile tue={tue} ziel="raumstatus">{zeilen({ farbe: '#7a808a', kategorie: 'gesperrt' })}</Zeile>
     <h2>Automatische Status</h2>
-    <form key={stand(d.raumeinstellung)} className="stamm neu" onSubmit={(ev) => tue('raumeinstellungSpeichern', felder(ev))}>
+    <form key={JSON.stringify([d.raumeinstellung.status_belegung, d.raumeinstellung.status_verlassen])} className="stamm neu" onSubmit={(ev) => tue('raumeinstellungSpeichern', felder(ev))}>
       <label>Beim Zuordnen <Auswahl name="statusBelegung" wert={d.raumeinstellung.status_belegung} optionen={von('belegt')} /></label>
       <label>Nach Entlassung oder Verlegung <Auswahl name="statusVerlassen" wert={d.raumeinstellung.status_verlassen} optionen={von('frei', 'gesperrt')} /></label>
       <button className="haupt">Speichern</button>
     </form>
+  </>;
+}
+
+function Auslastung({ d, tue }) {
+  const { auslastung_gelb: gelb, auslastung_rot: rot } = d.raumeinstellung;
+  const feld = (name, wert, text) => <label>{text} <input name={name} type="number" min="1" max="100" defaultValue={wert} required /> %</label>;
+  return <>
+    <p>Die Anzahl freier Plätze wechselt im Notfallzentrum die Farbe, je nachdem wie viele Plätze vergeben sind. Gesperrte Räume, zum Beispiel in Desinfizierung, zählen als vergeben.</p>
+    <form key={`${gelb}-${rot}`} className="stamm neu" onSubmit={(ev) => tue('auslastungSpeichern', felder(ev))}>
+      {feld('gelb', gelb, 'Gelb ab')}{feld('rot', rot, 'Rot ab')}<button className="haupt">Speichern</button></form>
+    <p><span className="auslastung gruen">Grün unter {gelb} %</span> <span className="auslastung gelb">Gelb ab {gelb} %</span> <span className="auslastung rot">Rot ab {rot} % und wenn kein Platz mehr frei ist</span></p>
+  </>;
+}
+
+function Entlassungsgruende({ d, tue }) {
+  const zeilen = (g) => <><input name="name" defaultValue={g.name} placeholder="Neuer Entlassungsgrund" aria-label="Name" required /><IconWahl start={g.icon} /><Anzeigen an={g.aktiv} /></>;
+  return <>
+    <p>Zur Auswahl beim Entlassen im Notfallzentrum, in dieser Reihenfolge. Ein falsch gewählter Grund lässt sich dort am geschlossenen Fall korrigieren.</p>
+    <Sortierbar eintraege={d.entlassungsgruende} name={(g) => g.name} onOrdnen={(ids) => tue('entlassungsgrundOrdnen', { ids })}>
+      {(g) => <Zeile key={stand(g)} tue={tue} ziel="entlassungsgrund" eintrag={g}>{zeilen(g)}</Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="entlassungsgrund">{zeilen({ icon: 'log-out', aktiv: true })}</Zeile>
+    <p><small>Bereits verwendete Gründe lassen sich nicht löschen, nur ausblenden. Frühere Fälle zeigen sie weiterhin.</small></p>
   </>;
 }
 
@@ -295,7 +320,7 @@ function Darstellung({ d, tue }) {
 
 const UMFANG = {
   einsatzdaten: ['Einsatz- und Patientendaten', 'Einsätze, Notrufe, Journal, Patienten und Behandlungsprotokolle. Einheiten, Einstellungen und die Personenliste zu den Armbändern bleiben.'],
-  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten und Abschlussarten gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
+  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten, Abschlussarten und Entlassungsgründe gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
 };
 const BESTAND = { einsaetze: 'Einsätze', notrufe: 'Notrufe', journal: 'Journaleinträge', patienten: 'Patienten' };
 

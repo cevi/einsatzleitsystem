@@ -42,8 +42,12 @@ Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), B
 - **Räume:** Die Anzahl Plätze gehört zum einzelnen Raum und lässt sich nicht unter die Anzahl anwesender Patienten senken. Name, Typ, Icon, Status und Farbe sind im Admin-Bereich einstellbar, das Verhalten hängt an der Kategorie (frei, belegt, gesperrt).
 - **Automatische Status:** Beim Zuordnen «Belegt», nach Entlassung oder Verlegung «Desinfizierung». Beides ist im Admin-Bereich einstellbar.
 - **Mehrere Plätze** (z.B. Kurzbehandlung): Der Raum bleibt «Frei», bis der letzte Platz vergeben ist, und wird danach wieder «Frei» statt «Desinfizierung». Von Hand auf «Belegt» gesetzt nimmt er niemanden mehr auf, bis jemand geht.
-- **Akten:** Pro Armband gibt es eine Akte mit beliebig vielen Besuchen (`medizin.aufnahme`). Beim Wiederöffnen beginnt die Sichtung neu. Lesen geht auch bei geschlossenen Akten, jedes Öffnen wird festgehalten.
-- **Grenze:** Ohne Armband findet man frühere Akten nur über die Suche unter «Entlassen».
+- **Aufnahme:** Immer über das Armband. Gibt es dazu frühere Fälle, wählt man zwischen Weiterführen und neuem Fall, sonst entsteht sofort ein neuer. Eine Person hat höchstens einen offenen Fall. «Ohne Armband» bleibt als Ausweg, das Band lässt sich nachtragen.
+- **Fälle:** Ein Fall hat beliebig viele Besuche mit je eigenem Grund (`medizin.aufnahme`). Beim Weiterführen beginnt die Sichtung neu. Lesen geht auch bei geschlossenen Fällen, jedes Öffnen wird festgehalten.
+- **Entlassungsgründe:** Im Admin-Bereich einstellbar. Eine Fehleingabe wird am geschlossenen Fall mit Begründung korrigiert, das Protokoll behält beide Einträge. «Datenbankkorrektur» als eigener Grund (THOT) fehlt bewusst: Er würde den wahren Verbleib verdecken. Für versehentlich angelegte Fälle gibt es «Irrtümlich erfasst».
+- **Unterwegs:** Von der EZ angemeldet und noch nicht aufgenommen. «Kommt nicht» erledigt Anmeldungen, die nie eintreffen.
+- **Auslastung:** Anteil nicht freier Plätze, gesperrte Räume zählen mit. Startwerte: Gelb ab 70 %, Rot ab 90 % oder wenn nichts mehr frei ist.
+- **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Entlassen».
 
 ## Alarmton
 Neue Notrufe klingeln in der EZ sofort und danach alle 9 Sekunden, bis sie zugeordnet oder an diesem Arbeitsplatz stumm geschaltet sind. Der Klang stammt aus conveniat-webpage.
@@ -64,8 +68,8 @@ Der Login ist noch zu bauen: OAuth gegen `/oauth/authorize` und `/oauth/token`, 
 1. Notruf kommt aus conveniat, die EZ eröffnet einen Einsatz oder ordnet ihn einem bestehenden zu.
 2. Die EZ disponiert freie Einheiten und erfasst deren Funkmeldungen als Status oder Freitext.
 3. Bei Bedarf meldet sie einen oder mehrere Patienten beim Notfallzentrum an, auf Wunsch mit einer Ersteinschätzung der Sanität als Freitext.
-4. Das Notfallzentrum nimmt Angemeldete oder Personen zu Fuss auf, per Armband oder Name. Sie warten im Wartezimmer, bis sie einen Raum erhalten.
-5. Mit der Entlassung schliesst die Akte und der Raum wird abgegeben. Kommt die Person wieder, wird dieselbe Akte mit neuem Grund wieder geöffnet.
+4. Bis zum Eintreffen zählen sie im Notfallzentrum als «Unterwegs». Aufgenommen wird über das Armband, danach warten sie im Wartezimmer, bis sie einen Raum erhalten.
+5. Mit der Entlassung samt Entlassungsgrund schliesst der Fall und der Raum wird abgegeben. Kommt die Person wieder, zeigt das Armband ihre früheren Fälle zur Auswahl.
 
 ## Schnittstellen zu conveniat-webpage (dort noch zu bauen)
 1. **Notrufe senden:** POST /api/v1/notrufe mit Token, nach dem Speichern des Alarms und nach Nachlieferung des Standorts, mit Wiederholung bei Ausfall.

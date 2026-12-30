@@ -13,7 +13,7 @@ Die Daten bleiben nach `docker compose down` erhalten, `docker compose down -v` 
 Änderungen an der Datenbank kommen als neue Datei nach `db/migrationen`. Der Dienst `migration` wendet sie beim Start genau einmal an; `db/schema.sql` bleibt unverändert.
 
 ## Administration
-Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, die Räume des Notfallzentrums, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
+Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, Räume, Auslastung und Entlassungsgründe des Notfallzentrums, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
 Unter «Daten löschen» lassen sich nach einer Übung alle Einsatz- und Patientendaten oder sämtliche Daten entfernen.
 Neue Seiten kommen in `MENUE` in `app/admin.js`.
 
