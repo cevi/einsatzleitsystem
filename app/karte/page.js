@@ -3,6 +3,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { einsatzId as nr } from '../../lib/konstanten.js';
 import { Kopf } from '../kopf.js';
+import { lagerplan } from './lagerplan.js';
 
 const LAGERPLATZ = [8.301211, 46.502822]; // wie in conveniat-webpage
 
@@ -16,6 +17,7 @@ export default function Karte() {
   const [wahl, setWahl] = useState(null);
   const [setzen, setSetzen] = useState(false);
   const [meldung, setMeldung] = useState('');
+  const [ohnePlan, setOhnePlan] = useState(false);
 
   const laden = useCallback(async () => {
     try {
@@ -36,7 +38,7 @@ export default function Karte() {
   }, []);
 
   useEffect(() => {
-    let map, weg = false;
+    let map, weg = false, beende;
     import('maplibre-gl').then((ml) => {
       if (weg) return;
       ml.setWorkerUrl('/maplibre-gl-worker.js');
@@ -44,6 +46,7 @@ export default function Karte() {
         attributionControl: { customAttribution: '© swisstopo' } });
       map.addControl(new ml.NavigationControl());
       map.on('load', () => {
+        // Eigene Kopie der Lagerobjekte, nur solange der Lagerplan von conveniat27.ch fehlt
         map.addSource('lager', { type: 'geojson', data: '/lagerobjekte.geojson' });
         map.addLayer({ id: 'lager-flaechen', type: 'fill', source: 'lager', filter: ['==', ['geometry-type'], 'Polygon'],
           paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.25 } });
@@ -51,10 +54,14 @@ export default function Karte() {
           paint: { 'circle-color': ['get', 'color'], 'circle-radius': 5 } });
         map.addLayer({ id: 'lager-namen', type: 'symbol', source: 'lager',
           layout: { 'text-field': ['get', 'title'], 'text-size': 12, 'text-offset': [0, 1], 'text-font': ['Frutiger Neue Regular'] } });
+        beende = lagerplan(ml, map, 'lager-flaechen', (da) => {
+          for (const id of ['lager-flaechen', 'lager-punkte', 'lager-namen']) map.setLayoutProperty(id, 'visibility', da ? 'none' : 'visible');
+          setOhnePlan(!da);
+        });
       });
       karte.current = map; setLib(ml);
     });
-    return () => { weg = true; map?.remove(); };
+    return () => { weg = true; beende?.(); map?.remove(); };
   }, []);
 
   const waehle = (id) => { setWahl(id); setSetzen(false); kanal.current.postMessage({ wahl: id }); };
@@ -114,6 +121,7 @@ export default function Karte() {
         {einsatz && <><span>{nr(einsatz.id)} {einsatz.stichwort}</span>
           {lage.rolle === 'ez' && <button onClick={() => setSetzen(!setzen)}>{setzen ? 'In die Karte klicken … (abbrechen)' : 'Standort setzen'}</button>}</>}
         <button onClick={() => karte.current?.easeTo({ center: LAGERPLATZ, zoom: 15 })}>Lagerplatz</button>
+        {ohnePlan && <span className="hinweis">Lagerplan von conveniat27.ch nicht erreichbar</span>}
         {meldung && <span className="fehler">{meldung}</span>}
       </Kopf>
       <div ref={box} className="flaeche" />
