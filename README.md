@@ -12,6 +12,30 @@ Die Daten bleiben nach `docker compose down` erhalten, `docker compose down -v` 
 
 Änderungen an der Datenbank kommen als neue Datei nach `db/migrationen`. Der Dienst `migration` wendet sie beim Start genau einmal an; `db/schema.sql` bleibt unverändert.
 
+## Server und Deployment
+Jeder Push auf `main` baut über `.github/workflows/build.yml` das Image `registry.cevi.tools/cevi/einsatzleitsystem:latest`.
+Auf dem Cevi.Tools-Cluster läuft es als Stack `einsatzleitsystem` (`docker-swarm/stacks/einsatzleitsystem` in cevi-tools-infrastructure) unter https://zentrale.conveniat27.ch. Shepherd sieht das neue Image innert einer Minute und rollt es aus.
+
+Beim Start (`scripts/start.sh`) legt der Container mit `MIGRATION_DATABASE_URL` eine leere Datenbank an, wendet `db/migrationen` an und setzt die Passwörter der vier Datenbankbenutzer auf die aus `DATABASE_URL_*`. `TESTDATEN=1` lädt bei einer leeren Datenbank zusätzlich `db/testdaten.sql`.
+
+Umgebungsvariablen auf dem Server:
+
+| Variable | Zweck |
+|---|---|
+| `DATABASE_URL_EZ`, `_LEITUNG`, `_NFZ`, `_ADMIN` | Je ein Datenbankbenutzer pro Bereich |
+| `MIGRATION_DATABASE_URL` | Eigentümer der Datenbank, nur für den Start |
+| `SESSION_SECRET` | Signiert die Sitzungs-Cookies |
+| `NOTRUF_API_TOKEN` | Token für `POST /api/v1/notrufe` |
+| `HITOBITO_BASE_URL`, `CEVI_DB_CLIENT_ID`, `CEVI_DB_CLIENT_SECRET` | OAuth-Applikation in der Cevi.DB |
+| `APP_URL` | Eigene Adresse, daraus folgt die Redirect-URI `<APP_URL>/api/auth/callback/cevi-db` |
+| `CEVIDB_GROUP_ADMIN` | Cevi.DB-Gruppen (Komma), die immer die Administration erhalten |
+
+`GET /api/status` prüft die Verbindung zur Datenbank und dient als Healthcheck.
+
+## Anmeldung über die Cevi.DB
+«Mit Cevi.DB anmelden» führt zur Cevi.DB und zurück. Die Rolle im ELS ergibt sich aus den Gruppen der Person: aus den Zuordnungen unter «Rollen» im Admin-Bereich, und für die Gruppen in `CEVIDB_GROUP_ADMIN` immer die Administration. Wer mehrere Rollen hat, wählt eine; wer keine hat, kommt nicht hinein.
+Der Entwicklungs-Login (Name und Rolle frei wählbar) gilt ausserhalb von `NODE_ENV=production` oder mit `ALLOW_DEV_LOGIN=1` und darf auf einem erreichbaren Server nie an sein.
+
 ## Administration
 Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, Räume, Auslastung, Vitalwerte und Entlassungsgründe des Notfallzentrums, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
 Unter «Daten löschen» lassen sich nach einer Übung alle Einsatz- und Patientendaten oder sämtliche Daten entfernen.

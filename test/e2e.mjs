@@ -1,5 +1,6 @@
 // Gegen einen laufenden Server mit frischer Datenbank: npm test
 import assert from 'node:assert/strict';
+import { rollenAus, ziel } from '../lib/oauth.js';
 import { nachLV95, plane } from '../lib/wmts.js';
 import pg from 'pg';
 
@@ -405,6 +406,17 @@ const abweichung = (z, punkt) => {
 };
 ok([abweichung(17, [8.301211, 46.502822]), abweichung(18, [8.3055, 46.4990]), abweichung(13, [8.29, 46.51])], [['1', true], ['0.5', true], ['10', true]], 'Kacheln des Lagerplans landen auf den Pixel genau');
 ok(plane({ z: 17, x: 0, y: 0 }, stufen).kacheln, [], 'Ausserhalb des Lagerplatzes wird nichts geladen');
+
+// Cevi.DB-Login: Rollen aus den Gruppen, sichere Ruecksprungadressen
+const zuordnungen = [{ rolle: 'nfz', gruppe_id: 7, cevidb_rolle: '' }, { rolle: 'ez', gruppe_id: 8, cevidb_rolle: 'Leitung' }, { rolle: 'leitung', gruppe_id: 8, cevidb_rolle: '' }];
+const rolle = (group_id, role_name) => ({ group_id, role_name });
+ok(rollenAus([rolle(7, 'Mitglied')], zuordnungen), ['nfz'], 'Zuordnung ohne Cevi.DB-Rolle gilt für alle in der Gruppe');
+ok(rollenAus([rolle(8, 'Mitglied')], zuordnungen), ['leitung'], 'Zuordnung mit Cevi.DB-Rolle nur für diese Rolle');
+ok(rollenAus([rolle(8, 'Leitung'), rolle(7, 'Mitglied')], zuordnungen), ['ez', 'leitung', 'nfz'], 'Mehrere Rollen zur Wahl');
+ok(rollenAus([rolle(9, 'Mitglied')], zuordnungen, [9]), ['admin'], 'Gruppe aus CEVIDB_GROUP_ADMIN wird Administration');
+ok(rollenAus(undefined, zuordnungen), [], 'Profil ohne Rollen gibt keinen Zugang');
+ok(['/foto', '//boese.ch', '/\\boese.ch', 'https://boese.ch', undefined].map(ziel), ['/foto', '/', '/', '/', '/'], 'Nach dem Login nur auf Seiten des ELS');
+ok((await call('status')).data, { status: 'ok' }, 'Status meldet die Datenbank');
 
 // Journal: Seiten und Administration
 const blatt = async (rest, cookie = ez) => (await call(`ez/journal?${rest}`, { cookie })).data;
