@@ -395,6 +395,41 @@ ok([await verwalte('vitalfeldLoeschen', { id: vf.Blutdruck }), (await protokollV
 const vs = (await stamm()).vitalfelder.map((f) => f.id).reverse();
 ok([await verwalte('vitalfeldOrdnen', { ids: vs }), (await stamm()).vitalfelder.map((f) => f.id)], [200, vs], 'Vitalwerte lassen sich ordnen');
 
+// Webhook von conveniat
+const melde = async (body, name = 'notrufe') => { const x = await call(`v1/${name}`, { body, token: 'dev-token' }); return [x.status, x.data.fehler ?? x.data.ignoriert]; };
+const offenerNotruf = async (id) => (await lageEz()).notrufe.find((x) => x.external_id === id);
+const einsatzVon = async (id) => (await lageEz()).einsaetze.find((x) => x.id === id);
+const journalText = async (id) => (await journalVon(ez, `&einsatz=${id}`)).map((j) => [j.autor, j.text]);
+ok([(await lageEz()).verbindung, (await call('v1/verbindung', { body: {}, token: 'falsch' })).status, (await lageEz()).verbindung], [null, 401, null], 'Ohne gültiges Lebenszeichen keine Überwachung');
+ok([await melde({}, 'verbindung'), (await lageEz()).verbindung.unterbrochen, (await call('ez/lage', { cookie: leitung })).data.verbindung.unterbrochen], [[200, undefined], false, false], 'Lebenszeichen startet die Überwachung');
+await db('els_ez', 'ez_dev', "UPDATE einsatz.verbindung SET zuletzt = now() - interval '6 minutes'");
+ok([(await lageEz()).verbindung.unterbrochen, await melde({ externalId: 'w1', name: 'Wanda' }), (await lageEz()).verbindung.unterbrochen], [true, [200, []], false], 'Nach 5 Minuten Stille gilt die Verbindung als unterbrochen, ein Notruf zählt als Lebenszeichen');
+ok([(await call('v1/unbekannt', { body: {}, token: 'dev-token' })).status, await melde({ name: 'x' }), await melde([]), await melde({ externalId: 'x'.repeat(101) }), await melde({ externalId: 5 })],
+  [404, ...Array(4).fill([400, 'externalId fehlt oder ist zu lang'])], 'Ohne Kennung kein Notruf');
+const vorhin = new Date(Date.now() - 20 * 60_000).toISOString(), spaeter = new Date(Date.now() + 3_600_000).toISOString();
+ok([await melde({ externalId: 'w2', name: ' ', telefon: 79, ausgeloest: '2026-01-01', lat: 91, lng: 8, genauigkeit: 5, antworten: [{ frage: 'A?', antwort: 'B' }, null, { frage: 'C?' }], text: { a: 1 }, fallnummer: 'F\u0000\ud800' }), (({ name, telefon, ausgeloest, lat, antworten, text, fallnummer }) => [name, telefon, ausgeloest, lat, antworten, text, fallnummer])(await offenerNotruf('w2'))],
+  [[200, ['name', 'telefon', 'text', 'ausgeloest', 'lat', 'lng', 'genauigkeit', 'antworten']], ['Name unbekannt', null, null, null, [{ frage: 'A?', antwort: 'B' }], null, 'F \ufffd']], 'Unbrauchbare Nebenangaben verhindern keinen Notruf und werden gemeldet');
+ok([await melde({ externalId: 'w3', ausgeloest: spaeter }), await melde({ externalId: 'w3', text: 'x'.repeat(6000), antworten: 'nein' }), (await offenerNotruf('w3')).text.length], [[200, ['ausgeloest']], [200, ['antworten']], 5000], 'Alarmzeit in der Zukunft gilt nicht, langer Text wird gekürzt');
+const w1 = { externalId: 'w1', name: 'Wanda', hof: 'Nordhof', telefon: '+41790000000', ausgeloest: vorhin, antworten: [{ frage: 'Was?', antwort: 'Unfall' }, { frage: 'Wach', antwort: 'Ja' }] };
+await melde(w1); await melde({ externalId: 'w1', name: null, antworten: [w1.antworten[0]], ausgeloest: new Date().toISOString() });
+ok((({ name, hof, telefon, ausgeloest, antworten, lat }) => ({ name, hof, telefon, ausgeloest, antworten, lat }))(await offenerNotruf('w1')), { name: 'Wanda', hof: 'Nordhof', telefon: '+41790000000', ausgeloest: vorhin, antworten: w1.antworten, lat: null }, 'Nachträge ergänzen, eine ältere Meldung nimmt nichts weg');
+ok((await lageEz()).notrufe[0].external_id, 'w1', 'Notrufe stehen nach Alarmzeit, auch wenn sie verspätet eintreffen');
+const wE = (await neuerEinsatz({ stichwort: 'Webhook', art: HILFE }, { notrufId: (await offenerNotruf('w1')).id })).data.id;
+ok((await journalText(wE)).at(-1), ['Eva EZ', 'Notruf von Wanda übernommen (w1). Was? Unfall; Wach: Ja'], 'Antworten stehen beim Übernehmen im Journal');
+await melde({ ...w1, lat: 47.12345, lng: 8.5, genauigkeit: 18.4 }); await melde({ ...w1, lat: 47.12345, lng: 8.5, genauigkeit: 18.4 }); await melde(w1);
+ok([(await journalText(wE)).slice(2), (await einsatzVon(wE)).lat, (await lageEz()).notrufe.some((x) => x.external_id === 'w1')], [[['conveniat', 'Nachtrag zum Notruf von Wanda: Standort 47.12345, 8.50000 (±18 m)']], 47.12345, false], 'Nachgelieferter Standort kommt einmal ins Journal und auf die Karte');
+await call('ez/standort', { cookie: ez, body: { einsatzId: wE, lat: 47.2, lng: 8.2 } }); await melde({ ...w1, lat: 47.3, lng: 8.3 });
+ok([(await einsatzVon(wE)).lat, (await journalText(wE)).at(-1)[1]], [47.2, 'Nachtrag zum Notruf von Wanda: Standort 47.30000, 8.30000'], 'Ein gesetzter Standort des Einsatzes bleibt');
+const w4Meldungen = await Promise.all([...Array.from({ length: 8 }, (_, i) => melde({ externalId: 'w4', name: 'Viele', antworten: Array.from({ length: i }, (_, k) => ({ frage: `F${k}`, antwort: 'ja' })) })), ...Array.from({ length: 4 }, () => melde({}, 'verbindung'))]);
+ok([w4Meldungen.every(([st]) => st === 200), (await lageEz()).notrufe.filter((x) => x.external_id === 'w4').map((x) => x.antworten.length)], [true, [7]], 'Gleichzeitige Meldungen ergeben einen Notruf mit allen Antworten');
+const w4 = (await offenerNotruf('w4')).id;
+const rennen = await Promise.all([call('ez/notrufZuordnen', { cookie: ez, body: { notrufId: w4, einsatzId: wE } }).then((x) => x.status), ...Array.from({ length: 6 }, (_, i) => melde({ externalId: 'w4', telefon: `07${i}` }).then(([st]) => st))]);
+ok(rennen, Array(7).fill(200), 'Zuordnen und Nachträge blockieren sich nicht');
+await call('ez/abschliessen', { cookie: ez, body: { einsatzId: wE, abschlussartId: (await lageEz()).abschlussarten[0].id } });
+await melde({ ...w1, antworten: [...w1.antworten, { frage: 'Noch da?', antwort: 'Nein' }] });
+ok((await journalText(wE)).at(-1)[1], 'Nachtrag zum Notruf von Wanda: Noch da? Nein', 'Auch nach dem Abschluss geht kein Nachtrag verloren');
+ok([await db('els_nfz', 'nfz_dev', 'SELECT * FROM einsatz.verbindung'), await db('els_leitung', 'leitung_dev', 'UPDATE einsatz.verbindung SET zuletzt = now()')], ['42501', '42501'], 'DB: Verbindung nur für Einsatzzentrale, Leitung liest');
+
 // Arzneimittelverzeichnis: eine kleine Datei im Format von Swissmedic
 const zipAus = (dateien) => {
   const teile = [], liste = []; let ort = 0;

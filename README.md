@@ -42,6 +42,10 @@ Der Knopf mit Mond oder Sonne oben rechts wechselt die Ansicht. Die Wahl gilt pr
 ## Tastatur in der Einsatzzentrale
 `N` (oder `Alt+N` aus einem Eingabefeld) öffnet einen neuen Einsatz, `Ctrl+Enter` erstellt ihn, `Esc` bricht ab.
 
+## Notrufe aus conveniat
+conveniat-webpage sendet Alarme an `/api/v1/notrufe` und jede Minute ein Lebenszeichen an `/api/v1/verbindung`. Format, Wiederholung und Einbau beschreibt [docs/NOTRUF-WEBHOOK.md](docs/NOTRUF-WEBHOOK.md).
+Das Token steht als `NOTRUF_API_TOKEN` in der Datei `.env` neben `docker-compose.yml`, ohne sie gilt `dev-token`. Ausserhalb der Entwicklung braucht es mindestens 32 Zeichen, sonst nimmt das System keine Notrufe an.
+
 ## Testnotruf senden
     curl -X POST http://localhost:3000/api/v1/notrufe \
       -H 'authorization: Bearer dev-token' -H 'content-type: application/json' \

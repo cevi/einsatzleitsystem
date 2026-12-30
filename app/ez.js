@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { PRIOS, einsatzId } from '../lib/konstanten.js';
+import { antwortzeile } from '../lib/notruf.js';
 import { felder, uhr, useDaten } from './daten.js';
 import { Blaettern, Journal } from './journal.js';
 import { Icon } from './lucide.js';
@@ -56,8 +57,12 @@ export default function EZ({ nurLesen }) {
         <section className={ton.klingelt && !nurLesen ? 'klingelt' : ''}><div className="einsatzkopf"><h2 className="klein">Neue Notrufe ({d.notrufe.length})</h2>
           {!nurLesen && (ton.klingelt ? <button onClick={ton.stummschalten}><Icon name="bell-off" /> Stumm</button>
             : <button title="Alarmton testen" aria-label="Alarmton testen" onClick={ton.testen}><Icon name="volume-2" /></button>)}</div>
+          {d.verbindung?.unterbrochen ? <p className="fehler unterbruch" role="alert"><b>Keine Verbindung zu conveniat</b> seit {uhr(d.verbindung.zuletzt)}. Notrufe aus der App kommen möglicherweise nicht an.</p>
+            : <p className="verbindung">{d.verbindung ? 'Mit conveniat verbunden' : 'Noch nie mit conveniat verbunden'}</p>}
           {d.notrufe.map((n) => <div key={n.id} className="karte notruf">
-            <b>{n.name}</b> · {uhr(n.eingang)}<br />{n.fallnummer} {n.telefon}<br />{n.text}
+            <b>{n.name}</b> · {uhr(n.ausgeloest ?? n.eingang)}{n.hof && <><br />{n.hof}</>}<br />{n.fallnummer} {n.telefon}<br />{n.text}
+            {n.antworten.map((a, i) => <div key={i}>{antwortzeile(a)}</div>)}
+            {n.ausgeloest && new Date(n.eingang) - new Date(n.ausgeloest) > 60_000 && <div className="hinweis">Verspätet eingetroffen: {uhr(n.eingang)}</div>}
             {n.lat != null && <div><a href={`https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lng}#map=18/${n.lat}/${n.lng}`} target="_blank" rel="noreferrer">Standort</a> {n.genauigkeit_m ? `±${Math.round(n.genauigkeit_m)} m` : '(Genauigkeit unbekannt)'}</div>}
             {!nurLesen && <div className="zeile"><button className="haupt" onClick={() => setMaske({ notruf: n })}>Einsatz eröffnen</button>
               {offen && <button onClick={() => tue('ez/notrufZuordnen', { notrufId: n.id, einsatzId: e.id })}>zu {einsatzId(e.id)}</button>}</div>}

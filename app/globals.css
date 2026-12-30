@@ -212,3 +212,6 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; ver
 .akte details.schlicht { border: 0; padding: 0; margin: 0; flex: 1; } .akte .schlicht:not([open]) { flex: none; } .schlicht summary { margin: 0; } .ohne-umbruch { white-space: nowrap; }
 .lagerzeile { border-top: 1px solid var(--linie); padding: 8px 6px; margin: 0; } .lagerzeile > span { flex: 1 1 260px; min-width: 0; } .lagerzeile input[name=staerke] { width: 110px; } .lagerzeile input[name=bemerkung] { flex: 0 1 200px; min-width: 120px; } .lagerzeile.wahl { background: var(--gewaehlt); border-radius: 6px; } .apotheke .erfolg { border-radius: 6px; } .apotheke .breit { flex-basis: 100%; }
 main.zwei.apotheke { grid-template-columns: 380px minmax(0, 1fr); align-items: start; } @media (max-width: 900px) { main.zwei.apotheke { grid-template-columns: minmax(0, 1fr); } }
+
+/* Verbindung zu conveniat */
+.verbindung { margin: 0 0 8px; font-size: 13px; color: var(--leise); } .unterbruch { border-radius: 6px; margin: 0 0 8px; }
