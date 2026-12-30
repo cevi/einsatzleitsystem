@@ -392,6 +392,7 @@ await nfzTue('entlassen', { patientId: messung, grundId: gruende['Behandelt / en
 ok([(await foto(JPEG)).status, await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'Falscher Patient' }), (await holeBild(nfz))[0], (await protokollVon(messung)).at(-1).text], [409, 200, 404, 'Foto entfernt: Falscher Patient'], 'Entfernen geht auch nach der Entlassung, der Vermerk bleibt');
 ok((await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'x' }))[0], 409, 'Foto lässt sich nur einmal entfernen');
 
+
 // Lagerplan (WMTS in LV95): Umrechnung gegen den Dienst REFRAME von swisstopo
 const [ost, nord] = nachLV95([8.301211, 46.502822]);
 ok(Math.hypot(ost - 2666210.936, nord - 1150531.392) < 1.5, true, 'Lagerplatz liegt in LV95 am richtigen Ort');
@@ -434,10 +435,12 @@ ok(/Anna|Gast|Handgelenk|Verstorben/.test(JSON.stringify(st)), false, 'Statistik
 await verwalte('typSpeichern', { name: 'Drohne', icon: 'heart' });
 await verwalte('einheitSpeichern', { name: 'Drohne 1', typId: (await stamm()).typen.find((t) => t.name === 'Drohne').id });
 const drohne = (await lageEz()).einheiten.find((x) => x.name === 'Drohne 1');
-const flug = (await neuerEinsatz({ stichwort: 'Suche', art: HILFE }, { einheiten: [drohne.id] })).data.id;
+const flug = (await neuerEinsatz({ stichwort: 'Suche', art: HILFE, prio: '3' }, { einheiten: [drohne.id] })).data.id;
 const typZahl = async () => { const t = (await stat()).typen.find((x) => x.name === 'Drohne'); return [t.einsaetze, t.einheiten, t.im_einsatz]; };
 ok(await typZahl(), [1, 1, 1], 'Einsatz zählt beim Einheitstyp');
 await call('ez/abschliessen', { cookie: ez, body: { einsatzId: flug, abschlussartId: (await lageEz()).abschlussarten.find((x) => x.aktiv).id } });
+const erledigt = (await lageEz()).einsaetze.filter((x) => x.geschlossen), zeiten = erledigt.map((x) => +new Date(x.eroeffnet));
+ok([zeiten, erledigt.some((x, i) => i && x.prio < erledigt[i - 1].prio)], [[...zeiten].sort((a, b) => b - a), true], 'Abgeschlossene Einsätze stehen nach Zeit, nicht nach Priorität');
 ok([await verwalte('einheitLoeschen', { id: drohne.id }), await verwalte('typLoeschen', { id: drohne.typ_id ?? (await stamm()).typen.find((t) => t.name === 'Drohne').id }), await typZahl()], [200, 200, [1, 0, 0]], 'Gelöschte Einheit und gelöschter Typ bleiben in der Statistik');
 const gestern = new Date(Date.parse(`${st.tag}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
 const alt = await stat(gestern);
