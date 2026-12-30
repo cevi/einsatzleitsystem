@@ -1,9 +1,10 @@
 'use client';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { einsatzId as nr } from '../../lib/konstanten.js';
+import { Kopf } from '../kopf.js';
 
 const LAGERPLATZ = [8.301211, 46.502822]; // wie in conveniat-webpage
-const nr = (id) => `E-${String(id).padStart(4, '0')}`;
 
 export default function Karte() {
   const box = useRef(null);
@@ -19,7 +20,7 @@ export default function Karte() {
   const laden = useCallback(async () => {
     try {
       const res = await fetch('/api/ez/lage');
-      if (!res.ok) { setLage(null); return setMeldung('Bitte im Hauptfenster als Einsatzzentrale anmelden.'); }
+      if (!res.ok) { setLage(null); return setMeldung('Bitte im Hauptfenster als Einsatzzentrale oder Leitung anmelden.'); }
       setLage(await res.json()); setMeldung('');
     } catch { setMeldung('Keine Verbindung zum Server. Karte ist veraltet.'); }
   }, []);
@@ -61,17 +62,26 @@ export default function Karte() {
   useEffect(() => {
     if (!lib || !lage) return;
     marker.current.forEach((m) => m.remove());
-    const punkt = (p, klasse, text, onClick) => {
+    const punkt = (p, klasse, text, onClick, einheiten = [], art) => {
       const el = document.createElement('button');
       el.className = `pin ${klasse}`;
-      el.textContent = text;
+      const icon = (name, farbe = '') => {
+        const i = document.createElement('span');
+        i.className = 'icon';
+        i.style.setProperty('--icon', `url(/lucide/${name}.svg)`);
+        i.style.color = farbe;
+        return i;
+      };
+      if (art) el.append(icon(art.icon, art.farbe), ' ');
+      el.append(text);
+      for (const u of einheiten) el.append(' · ', icon(u.icon), ` ${u.name}`);
       el.onclick = (ev) => { ev.stopPropagation(); onClick?.(); };
       return new lib.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lng, p.lat]).addTo(karte.current);
     };
     marker.current = [
       ...lage.einsaetze.filter((e) => !e.geschlossen && e.lat != null).map((e) => {
-        const einheiten = lage.einheiten.filter((u) => u.einsatz_id === e.id).map((u) => u.name).join(', ');
-        return punkt(e, `p${e.prio} ${e.id === wahl ? 'wahl' : ''}`, `${nr(e.id)} ${e.stichwort}${einheiten && ` · ${einheiten}`}`, () => waehle(e.id));
+        const einheiten = lage.einheiten.filter((u) => u.einsatz_id === e.id);
+        return punkt(e, `p${e.prio} ${e.id === wahl ? 'wahl' : ''}`, `${nr(e.id)} ${e.stichwort}`, () => waehle(e.id), einheiten, lage.arten.find((a) => a.id === e.art_id));
       }),
       ...lage.notrufe.filter((n) => n.lat != null).map((n) =>
         punkt(n, 'notruf', `Notruf ${n.name} ${n.genauigkeit_m ? `±${Math.round(n.genauigkeit_m)} m` : ''}`)),
@@ -100,13 +110,12 @@ export default function Karte() {
 
   return (
     <div className="kartenfenster">
-      <div className="leiste">
-        <strong>Lagekarte</strong>
+      <Kopf titel="Lagekarte">
         {einsatz && <><span>{nr(einsatz.id)} {einsatz.stichwort}</span>
-          <button onClick={() => setSetzen(!setzen)}>{setzen ? 'In die Karte klicken … (abbrechen)' : 'Standort setzen'}</button></>}
+          {lage.rolle === 'ez' && <button onClick={() => setSetzen(!setzen)}>{setzen ? 'In die Karte klicken … (abbrechen)' : 'Standort setzen'}</button>}</>}
         <button onClick={() => karte.current?.easeTo({ center: LAGERPLATZ, zoom: 15 })}>Lagerplatz</button>
         {meldung && <span className="fehler">{meldung}</span>}
-      </div>
+      </Kopf>
       <div ref={box} className="flaeche" />
     </div>
   );

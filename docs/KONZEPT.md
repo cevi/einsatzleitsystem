@@ -1,24 +1,91 @@
 # Konzept Einsatzleitsystem conveniat27
 
 ## Rollen
-| Recht | EZ | Notfallzentrum |
-|---|---|---|
-| Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nein |
-| Einsatzjournal lesen und schreiben | ja | nein |
-| Patient anmelden (nur Einsatznummer und Stichwort) | ja | sieht Anmeldung |
-| Patienten und Behandlungsprotokolle | nein | ja |
-| Personendaten zum Armband | nein | ja |
+| Recht | EZ | Leitung | Notfallzentrum | Administration |
+|---|---|---|---|---|
+| Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nur sehen | nein | nein |
+| Einsatzjournal lesen und schreiben | ja | nur lesen | nein | nein, Änderungen an Stammdaten werden eingetragen |
+| Wallboard und Tagesrapport | ja | ja | nein | nein |
+| Patient anmelden (Einsatznummer, Stichwort, Ersteinschätzung) | ja, Einschätzung danach nicht mehr lesbar | nein | sieht Anmeldung | nein |
+| Patienten, Behandlungsprotokolle und Fotos | nein | nein | ja | nein |
+| Personendaten zum Armband | nein | nein | ja | nein |
+| Einheiten, Status, Einsatzmaske, Listen, Logos und Rollenzuordnung verwalten | nein | nein | nein | ja |
+| Räume belegen, Raumstatus ändern | nein | nein | ja | nein |
+| Räume, Raumtypen und Raumstatus einrichten | nein | nein | nein | ja |
+| Daten löschen | nein | nein | nein | ja, ohne sie lesen zu können |
 
-Durchgesetzt in der API und zusätzlich durch getrennte Datenbankbenutzer und Schemas. Journal und Protokoll sind nur anfügbar.
+Durchgesetzt in der API und zusätzlich durch getrennte Datenbankbenutzer und Schemas. Journal und Protokoll sind nur anfügbar; einzige Ausnahme ist «Daten löschen».
 Wer den Server oder die Datenbank administriert, kann trotzdem alles lesen.
 
-Noch zu entscheiden: Rollen Lagerleitung (nur lesen?), Administration (Einheiten und Benutzer), Einheiten im Feld.
+Noch zu entscheiden: Einheiten im Feld, Verwaltung der Benutzer.
+
+## Status der Einheiten
+Nummer, Name und Farbe sind frei wählbar. Das Verhalten hängt nur an der Kategorie:
+- **Einsatzbereit:** disponierbar, löst die Einheit vom Einsatz
+- **Im Einsatz:** nur mit zugeteiltem Einsatz wählbar
+- **Nicht einsatzbereit:** nicht disponierbar, löst die Einheit vom Einsatz
+
+Welcher Status beim Disponieren und nach dem Abschluss gesetzt wird, ist im Admin-Bereich einstellbar (Start: 3 und 1).
+Gelöschte Einheiten bleiben in der Datenbank markiert, damit frühere Einsätze nachvollziehbar sind.
+
+## Einsatzmaske
+Bezeichnung, Reihenfolge, Pflicht und Sichtbarkeit der Felder sind im Admin-Bereich einstellbar, eigene Felder kommen dort dazu.
+Stichwort, Art, Priorität und Ort sind Standardfelder: ausblendbar (ausser dem Stichwort), aber nicht löschbar. Ist die Art ausgeblendet, bleibt sie leer; ohne Priorität gilt Prio 2.
+Die übrigen Angaben speichert der Einsatz samt Bezeichnung, spätere Änderungen am Formular berühren ihn nicht.
+
+## Listen
+Notfallarten (mit Icon und Farbe) und Abschlussarten sind im Admin-Bereich einstellbar. Verwendete Einträge lassen sich nur ausblenden, je einer muss sichtbar bleiben.
+Stichwörter sind Vorschläge für die Einsatzmaske. Ein bekanntes Stichwort setzt Art und Priorität, solange sie niemand selbst gewählt hat.
+
+## Notfallzentrum
+Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), Behandlungsplätze und die Akte daneben.
+- **Ersteinschätzung:** Gesundheitsangabe. Sie steht im Behandlungsprotokoll; im Einsatzjournal steht nur, dass es eine gibt.
+- **Räume:** Die Anzahl Plätze gehört zum einzelnen Raum und lässt sich nicht unter die Anzahl anwesender Patienten senken. Name, Typ, Icon, Status und Farbe sind im Admin-Bereich einstellbar, das Verhalten hängt an der Kategorie (frei, belegt, gesperrt).
+- **Automatische Status:** Beim Zuordnen «Belegt», nach Entlassung oder Verlegung «Desinfizierung». Beides ist im Admin-Bereich einstellbar.
+- **Mehrere Plätze** (z.B. Kurzbehandlung): Der Raum bleibt «Frei», bis der letzte Platz vergeben ist, und wird danach wieder «Frei» statt «Desinfizierung». Von Hand auf «Belegt» gesetzt nimmt er niemanden mehr auf, bis jemand geht.
+- **Aufnahme:** Immer über das Armband. Gibt es dazu frühere Fälle, wählt man zwischen Weiterführen und neuem Fall, sonst entsteht sofort ein neuer. Eine Person hat höchstens einen offenen Fall. «Ohne Armband» bleibt als Ausweg, das Band lässt sich nachtragen.
+- **Fälle:** Ein Fall hat beliebig viele Besuche mit je eigenem Grund (`medizin.aufnahme`). Beim Weiterführen beginnt die Sichtung neu. Lesen geht auch bei geschlossenen Fällen, jedes Öffnen wird festgehalten.
+- **Entlassungsgründe:** Im Admin-Bereich einstellbar. Eine Fehleingabe wird am geschlossenen Fall mit Begründung korrigiert, das Protokoll behält beide Einträge. «Datenbankkorrektur» als eigener Grund (THOT) fehlt bewusst: Er würde den wahren Verbleib verdecken. Für versehentlich angelegte Fälle gibt es «Irrtümlich erfasst».
+- **Unterwegs:** Von der EZ angemeldet und noch nicht aufgenommen. «Kommt nicht» erledigt Anmeldungen, die nie eintreffen.
+- **Auslastung:** Anteil nicht freier Plätze, gesperrte Räume zählen mit. Startwerte: Gelb ab 70 %, Rot ab 90 % oder wenn nichts mehr frei ist.
+- **Zwei Seiten:** «Aufnahme und Räume» für den Empfang (wer kommt, wartet, liegt wo; Sichtung und Raum gleich nach der Aufnahme), «Behandlung» für die Akte. Die Seite steht in der Adresse (`#aufnahme`, `#behandlung/12`), so kann jeder Arbeitsplatz seine offen haben.
+- **Vitalwerte:** Felder, Einheit und möglicher Bereich sind im Admin-Bereich einstellbar (`medizin.vitalfeld`). Der Bereich fängt Tippfehler ab und ist kein Normalwert, das System beurteilt nichts. Jede Messung speichert Bezeichnung und Einheit mit.
+- **Fotos:** Im Fall oder mit dem Smartphone unter `/foto`. Der Browser verkleinert auf 2000 Pixel und zeichnet neu, dabei fallen Aufnahmeort und Gerätedaten weg. Nur das Notfallzentrum sieht sie, jeder Abruf wird festgehalten, der Browser speichert sie nicht zwischen. Ein falsches Foto lässt sich mit Begründung entfernen; das Bild ist dann weg, der Vermerk bleibt. In älteren Sicherungen der Datenbank ist es noch enthalten.
+- **Armband am Smartphone:** Direkt im Browser nur mit Chrome auf Android und nur über HTTPS (Web NFC). Safari auf dem iPhone kann es nicht, dort wählt man die Person aus der Liste.
+- **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Behandlung», «Entlassen».
+
+## Alarmton
+Neue Notrufe klingeln in der EZ sofort und danach alle 9 Sekunden, bis sie zugeordnet oder an diesem Arbeitsplatz stumm geschaltet sind. Der Klang stammt aus conveniat-webpage.
+Browser geben Ton erst nach einem Klick frei. Solange er blockiert ist, steht oben ein Hinweis. Das Fenster der EZ muss offen bleiben.
+
+## Daten löschen
+Die Administration löscht entweder alle Einsatz- und Patientendaten oder zusätzlich Personenliste, Einheiten und Einstellungen (zurück auf Startwerte). Die Rollenzuordnung bleibt.
+Verlangt werden eine Bestätigung und ein Sicherheitscode zum Abtippen (5 Minuten, eine Person, ein Versuch). Das schützt vor Versehen, nicht vor jemandem mit Admin-Zugang.
+Das Löschen steht danach als erster Eintrag im Journal. Sicherungen der Datenbank sind nicht betroffen und müssen separat gelöscht werden.
+`einsatz.daten_loeschen` enthält die Startwerte: neue Tabellen und Startwerte dort nachführen, der Test vergleicht mit einer frischen Installation.
+
+## Journal
+Die Einsatzzentrale lädt nur die sichtbare Seite (20, 30 oder 50 Einträge). Ab Seite 2 bleibt der Stand fest, neue Einträge werden gemeldet statt die Zeilen zu verschieben.
+Einträge der Administration sind ausgeblendet und lassen sich einblenden. Das Kennzeichen berechnet die Datenbank, von Hand geschriebene Einträge bleiben immer sichtbar.
+
+## Statistik
+Wallboard (`/wallboard`) und Tagesrapport (`/rapport`) zeigen dieselben Zahlen aus `lib/statistik.js`, für Einsatzzentrale und Leitung. Ein Tag dauert von 00:00 bis 24:00 Uhr Schweizer Zeit.
+- Ein Einsatz mit mehreren Einheitstypen zählt bei jedem Typ. Der Typ wird beim Disponieren festgehalten und bleibt nach dem Löschen einer Einheit erhalten.
+- «Bis zur Disposition» ist der Median von der Eröffnung bis zur ersten disponierten Einheit, nicht bis zum Eintreffen am Einsatzort.
+- Aus dem Notfallzentrum kommen nur Anzahlen (`core.notfallzentrum_zahlen`), ohne Namen, Diagnosen und Entlassungsgründe.
+- Stichwort und Ort sind Freitext und erscheinen auf Wallboard und Rapport: dort keine Namen von Betroffenen erfassen.
+
+## Rollen aus der Cevi.DB
+Wie in conveniat-webpage (`CEVIDB_GROUP_*`) hängt ein Recht an einer Gruppen-ID. Zusätzlich lässt sich eine Zuordnung auf eine Rolle in der Gruppe einschränken.
+Der Login ist noch zu bauen: OAuth gegen `/oauth/authorize` und `/oauth/token`, danach liefert `/oauth/profile` unter `roles` je `group_id`, `group_name`, `role_name` und `role_class` (Header `X-Scopes: with_roles`).
+`group_id` und `role_name` werden dann mit `einsatz.rollenzuordnung` verglichen. Wer mehrere Rollen hat, muss beim Anmelden wählen können.
 
 ## Abläufe
 1. Notruf kommt aus conveniat, die EZ eröffnet einen Einsatz oder ordnet ihn einem bestehenden zu.
 2. Die EZ disponiert freie Einheiten und erfasst deren Funkmeldungen als Status oder Freitext.
-3. Bei Bedarf meldet sie einen oder mehrere Patienten beim Notfallzentrum an.
-4. Das Notfallzentrum nimmt Angemeldete oder Personen zu Fuss auf, per Armband oder Name.
+3. Bei Bedarf meldet sie einen oder mehrere Patienten beim Notfallzentrum an, auf Wunsch mit einer Ersteinschätzung der Sanität als Freitext.
+4. Bis zum Eintreffen zählen sie im Notfallzentrum als «Unterwegs». Aufgenommen wird über das Armband, danach warten sie im Wartezimmer, bis sie einen Raum erhalten.
+5. Mit der Entlassung samt Entlassungsgrund schliesst der Fall und der Raum wird abgegeben. Kommt die Person wieder, zeigt das Armband ihre früheren Fälle zur Auswahl.
 
 ## Schnittstellen zu conveniat-webpage (dort noch zu bauen)
 1. **Notrufe senden:** POST /api/v1/notrufe mit Token, nach dem Speichern des Alarms und nach Nachlieferung des Standorts, mit Wiederholung bei Ausfall.
@@ -48,11 +115,12 @@ Login und Karten müssen dann ebenfalls lokal funktionieren. Papierformulare ble
 ## Vor dem Einsatz mit echten Daten
 - Cevi.DB-Login statt Entwicklungs-Login, echte Passwörter und Tokens, TLS
 - Datenschutz klären (Gesundheitsdaten sind besonders schützenswert): Verantwortliche Stelle, Aufbewahrung, Löschung, Einwilligung
+- Regeln für Fotos: wer fotografiert, Einwilligung (bei Minderjährigen der Erziehungsberechtigten), nur Dienstgeräte ohne Cloud-Sicherung, Löschfrist
 - Verschlüsselung der Datenträger und Backups, Wiederherstellung üben
 - Protokoll über Aktenzugriffe auswertbar machen
 
 ## Noch nicht enthalten
-Offline-Karte, PDF-Export, Verwaltung der Einheiten, Benachrichtigung mit Ton, Zusammenarbeit mit externen Rettungsdiensten, strukturierte Vitalwerte.
+Offline-Karte, PDF-Export einzelner Einsätze, Zusammenarbeit mit externen Rettungsdiensten.
 
 ## Bezug zu THOT
 Begriffe und Abläufe sind an THOT angelehnt, der Code ist neu geschrieben. THOT steht unter GPLv3; übernommener Code würde diese Lizenz mitbringen.

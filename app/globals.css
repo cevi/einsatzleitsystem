@@ -1,27 +1,177 @@
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #f2f3f5; color: #1c1e21; }
-header { display: flex; justify-content: space-between; padding: 8px 16px; background: #1f2a37; color: #fff; }
-main { display: grid; grid-template-columns: 300px 1fr 300px; gap: 12px; padding: 12px; }
+:root { color-scheme: light; --grund: #f2f3f5; --flaeche: #fff; --text: #1c1e21; --leise: #5a6370; --rand: #dde; --rand-stark: #bbc; --linie: #eee;
+  --akzent: #1d6fd8; --link: #1a5fb8; --gewaehlt: #dcebff; --gruen: #1e7e3b; --marke: #47564c; --titel: #47564c;
+  --fehler-bg: #fde8e8; --fehler: #900; --erfolg-bg: #e3f5e8; --erfolg: #14602b; --warn-bg: #fff5d9; --warn: #654a00; }
+:root[data-ansicht=dunkel] { color-scheme: dark; --grund: #14181b; --flaeche: #1f2529; --text: #e6e9eb; --leise: #a0abb4; --rand: #353e45; --rand-stark: #4d5963; --linie: #2c3439;
+  --akzent: #2b76d9; --link: #7fb3ff; --gewaehlt: #213a5c; --gruen: #23803f; --marke: #566a5d; --titel: #dfe9e2;
+  --fehler-bg: #4a1d1f; --fehler: #ffc9c9; --erfolg-bg: #1b3d27; --erfolg: #b9ecc8; --warn-bg: #43370f; --warn: #ffe49a; }
+a { color: var(--link); }
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--grund); color: var(--text); }
+header { display: flex; align-items: center; gap: 18px; padding: 8px 16px; background: var(--flaeche); border-bottom: 3px solid var(--titel); }
+header img { height: 54px; max-width: 200px; object-fit: contain; }
+header h1 { font-size: 26px; line-height: 1.1; margin: 0; color: var(--titel); }
+:root[data-ansicht=dunkel] .nur-hell, :root:not([data-ansicht=dunkel]) .nur-dunkel { display: none; }
+.kopf-rechts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+main { display: grid; grid-template-columns: 320px 1fr 300px; gap: 12px; padding: 12px; }
 main.zwei { grid-template-columns: 340px 1fr; }
 @media (max-width: 900px) { main, main.zwei { grid-template-columns: 1fr; } }
-section { background: #fff; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
-h2 { font-size: 13px; text-transform: uppercase; color: #667; margin: 0 0 8px; }
-.karte { border: 1px solid #dde; border-left: 5px solid #99a; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
-.karte.wahl { outline: 2px solid #1d6fd8; }
+section { background: var(--flaeche); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+h2 { font-size: 13px; text-transform: uppercase; color: var(--leise); margin: 0 0 8px; }
+.karte { border: 1px solid var(--rand); border-left: 5px solid var(--rand-stark); border-radius: 6px; padding: 8px; margin-bottom: 8px; }
+.karte.wahl { outline: 2px solid var(--akzent); }
 .klick { cursor: pointer; }
 .notruf, .p1, .rot { border-left-color: #d22; } .p2, .gelb { border-left-color: #e8a000; } .p3, .gruen { border-left-color: #2a9d4b; }
 .zu { opacity: .55; }
-input, select, textarea, button { font: inherit; padding: 6px 8px; border: 1px solid #bbc; border-radius: 5px; }
+input, select, textarea, button { font: inherit; color: inherit; padding: 6px 8px; border: 1px solid var(--rand-stark); border-radius: 5px; }
+input, select, textarea { background: var(--flaeche); }
 textarea { width: 100%; }
-button { background: #fff; cursor: pointer; } button.haupt { background: #1d6fd8; border-color: #1d6fd8; color: #fff; }
+button { background: var(--flaeche); cursor: pointer; } button.haupt { background: var(--akzent); border-color: var(--akzent); color: #fff; }
 form, .zeile { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
-.log { border-bottom: 1px solid #eee; padding: 4px 0; } .log.auto { color: #667; }
+.log { border-bottom: 1px solid var(--linie); padding: 4px 0; } .log.auto { color: var(--leise); }
 .log time { font-variant-numeric: tabular-nums; margin-right: 8px; }
-.fehler { background: #fde8e8; color: #900; padding: 8px 16px; }
+.fehler { background: var(--fehler-bg); color: var(--fehler); padding: 8px 16px; }
 .kartenfenster { display: flex; flex-direction: column; height: 100vh; }
-.leiste { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; background: #fff; }
 .flaeche { flex: 1; min-height: 0; }
-.pin { border: 3px solid #99a; border-radius: 12px; font-size: 12px; font-weight: 600; box-shadow: 0 1px 4px #0006; padding: 2px 8px; }
+.pin { border: 3px solid var(--rand-stark); border-radius: 12px; font-size: 12px; font-weight: 600; box-shadow: 0 1px 4px #0006; padding: 2px 8px; }
 .pin.p1 { border-color: #d22; } .pin.p2 { border-color: #e8a000; } .pin.p3 { border-color: #2a9d4b; }
 .pin.notruf { border-color: #d22; background: #d22; color: #fff; }
-.pin.wahl { outline: 3px solid #1d6fd8; }
+.pin.wahl { outline: 3px solid var(--akzent); }
+.icon { display: inline-block; flex: none; width: 1.4em; height: 1.4em; vertical-align: -.35em; background: currentColor; mask: var(--icon) center / contain no-repeat; }
+.einheit { display: flex; gap: 6px; align-items: center; } .einheit .icon { font-size: 17px; }
+.stamm { border-bottom: 1px solid var(--linie); padding-bottom: 6px; } .stamm.neu { border: 0; padding-top: 6px; }
+.stamm input[name=name] { flex: 1; min-width: 130px; } .stamm input[type=number] { width: 60px; }
+.stamm input[type=color] { width: 40px; height: 34px; padding: 3px; }
+button:disabled { opacity: .5; cursor: default; }
+.iconwahl { flex-basis: 100%; background: var(--grund); border-radius: 6px; padding: 8px; } .iconwahl input { width: 100%; }
+.raster { display: grid; grid-template-columns: repeat(auto-fill, 38px); gap: 4px; margin: 8px 0; max-height: 210px; overflow: auto; }
+.erfolg { background: var(--erfolg-bg); color: var(--erfolg); padding: 8px 16px; }
+/* Administration */
+.verwaltung { display: grid; grid-template-columns: 230px 1fr; gap: 12px; padding: 12px; align-items: start; }
+.verwaltung nav { background: var(--flaeche); border-radius: 8px; padding: 12px 8px; } .verwaltung nav h2 { margin: 0 8px 4px; } .verwaltung nav div + div { margin-top: 14px; }
+.verwaltung nav a { display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 6px; color: inherit; text-decoration: none; }
+.verwaltung nav a:hover { background: var(--grund); } .verwaltung nav a[aria-current] { background: var(--marke); color: #fff; }
+.inhalt { max-width: 1000px; } .inhalt > .fehler, .inhalt > .erfolg { border-radius: 8px; margin-bottom: 12px; }
+@media (max-width: 800px) { .verwaltung { grid-template-columns: 1fr; } }
+.stamm input[name=bezeichnung], .stamm input[name=gruppeName], .stamm input[name=cevidbRolle] { flex: 1; min-width: 150px; }
+.stamm input[name=gruppeId] { width: 110px; } .stamm textarea { flex-basis: 100%; }
+.sortierzeile { display: flex; align-items: center; gap: 6px; border: solid transparent; border-width: 2px 0; } .sortierzeile form { flex: 1; }
+.sortierzeile.gezogen { opacity: .4; } .sortierzeile.davor { border-top-color: var(--akzent); } .sortierzeile.danach { border-bottom-color: var(--akzent); }
+.griff { cursor: grab; touch-action: none; border: 0; color: var(--leise); font-size: 18px; padding: 4px 6px; }
+.block { margin-top: 18px; } .block h3 { margin: 0; }
+.hinweis { background: var(--warn-bg); color: var(--warn); padding: 8px 12px; border-radius: 6px; }
+.vorschau { display: block; height: 120px; max-width: 100%; border: 1px solid var(--rand); border-radius: 6px; padding: 8px; }
+.knopf { border-radius: 5px; padding: 6px 10px; cursor: pointer; background: var(--akzent); color: #fff; } .knopf input { position: absolute; opacity: 0; width: 1px; } .knopf:focus-within { outline: 2px solid var(--text); }
+/* Einsatzzentrale */
+.neuer-einsatz { width: 100%; font-size: 19px; font-weight: 700; padding: 16px; margin-bottom: 12px; background: var(--gruen); border-color: var(--gruen); color: #fff; border-radius: 8px; }
+kbd { font: 12px system-ui, sans-serif; border: 1px solid currentColor; border-radius: 4px; padding: 1px 6px; margin-left: 6px; opacity: .8; }
+.eid { display: inline-block; font: 700 12px ui-monospace, monospace; background: var(--marke); color: #fff; border: 0; border-radius: 4px; padding: 2px 6px; }
+.zugeteilt { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; }
+summary { cursor: pointer; margin-bottom: 8px; }
+.einsatzkopf { display: flex; justify-content: space-between; align-items: start; } .einsatzkopf h2 { font-size: 19px; text-transform: none; color: inherit; } .einsatzkopf .eid { font-size: 17px; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 8px; } dl div { display: contents; } dt { color: var(--leise); } dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.journaleingabe select { max-width: 230px; } .journaleingabe input { flex: 1; min-width: 180px; }
+.maske { background: var(--flaeche); color: var(--text); width: min(980px, 95vw); border: 0; border-radius: 10px; padding: 20px; box-shadow: 0 10px 50px #0008; } .maske::backdrop { background: #0009; }
+.maske form { display: block; margin: 0; } .maske .fehler { border-radius: 6px; margin-bottom: 10px; }
+.maskenkopf { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; } .maskenkopf h2 { font-size: 20px; text-transform: none; color: inherit; margin: 0; }
+.maskeninhalt { display: grid; grid-template-columns: 1fr 240px; gap: 18px; }
+.felder { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; align-content: start; }
+.feld { grid-column: span 3; } .feld.stichwort, .feld.ort { grid-column: span 4; } .feld.art, .feld.prio { grid-column: span 2; } .feld.mehrzeilig { grid-column: span 6; }
+.feld span { display: block; font-size: 13px; color: var(--leise); margin-bottom: 3px; } .feld input, .feld select, .feld textarea { width: 100%; padding: 9px; }
+.maske fieldset { border: 1px solid var(--rand-stark); border-radius: 6px; padding: 6px; margin: 0; max-height: 55vh; overflow: auto; min-width: 0; }
+.einheitwahl { display: flex; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 5px; line-height: 1.2; cursor: pointer; } .einheitwahl.an { background: var(--gewaehlt); } .einheitwahl.weg { opacity: .5; cursor: default; }
+.maskenfuss { display: flex; gap: 10px; align-items: center; margin-top: 16px; } .maskenfuss small { margin-right: auto; } .maskenfuss button { padding: 10px 16px; }
+.gruen-knopf { background: var(--gruen); border-color: var(--gruen); color: #fff; font-weight: 700; }
+@media (max-width: 700px) { .maskeninhalt { grid-template-columns: 1fr; } .feld.feld { grid-column: span 6; } }
+/* Karte in der dunklen Ansicht: nur das Kartenbild umkehren, Marker behalten ihre Farben */
+:root[data-ansicht=dunkel] .maplibregl-canvas { filter: invert(.9) hue-rotate(180deg) saturate(.8); }
+:root[data-ansicht=dunkel] .maplibregl-ctrl-group { filter: invert(.9); }
+.logos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; } .logos h3 { margin: 0 0 8px; }
+.vorschau.hell { background: #fff; } .vorschau.dunkel { background: #1f2529; }
+/* Alarmton */
+.tonsperre { border-radius: 0; font-weight: 600; } .einsatzkopf h2.klein { font-size: 13px; text-transform: uppercase; color: var(--leise); }
+.klingelt { outline: 3px solid #d22; animation: klingeln 1s steps(2, jump-none) infinite; } @keyframes klingeln { to { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .klingelt { animation: none; } }
+/* Daten loeschen */
+.loeschen { display: block; } .loeschen dl { margin: 12px 0; } .loeschen .fehler { border-radius: 6px; margin-top: 8px; }
+.umfang { display: flex; gap: 10px; align-items: start; padding: 10px; border: 1px solid var(--rand); border-radius: 6px; margin: 8px 0; cursor: pointer; } .umfang small { display: block; color: var(--leise); }
+.gefahr { background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 700; }
+.sicherheitscode { font: 700 26px ui-monospace, monospace; letter-spacing: 6px; user-select: none; padding: 6px 14px; border: 1px dashed var(--rand-stark); border-radius: 6px; }
+.anmeldung { display: block; border: 1px solid var(--rand); border-radius: 6px; padding: 10px; } .anmeldung label { font-weight: 600; }
+/* Notfallzentrum */
+main.nfz, main.behandlung { grid-template-columns: 320px minmax(0, 1fr); }
+@media (max-width: 800px) { main.nfz, main.behandlung { grid-template-columns: minmax(0, 1fr); } .behandlung.mit-fall aside { display: none; } }
+.akte { min-width: 0; } .akte h2 small { font-weight: 400; color: var(--leise); } .akte .hinweis { margin-bottom: 8px; } .breit { flex: 1; min-width: 200px; }
+.aufnahme input, .suche { width: 100%; } .suche { margin-bottom: 8px; } .entlassen { display: block; width: 100%; text-align: left; color: inherit; border-left-color: var(--rand-stark); }
+.kennzahlen { display: flex; flex-wrap: wrap; gap: 6px 24px; } .kennzahlen b { font-size: 18px; }
+.raeume { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+.raum { border: 1px solid; border-left-width: 5px; border-radius: 8px; padding: 10px; min-height: 104px; } .raum .patient { margin: 10px 0 0; }
+.raumkopf { display: flex; align-items: center; gap: 10px; } .raumkopf .icon { font-size: 22px; } .raumkopf span:not(.icon) { flex: 1; min-width: 0; } .raumkopf small { display: block; color: var(--leise); }
+.raumkopf select { border: 2px solid var(--farbe); font-weight: 600; max-width: 160px; }
+.patient { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border: 1px solid var(--rand); border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; background: var(--grund); } .patient.wahl { outline: 2px solid var(--akzent); }
+.patientname { display: flex; gap: 10px; align-items: center; flex: 1 1 170px; min-width: 0; text-align: left; border: 0; background: none; padding: 0; overflow-wrap: anywhere; } .patientname small, .zeit { color: var(--leise); }
+.zeit { white-space: nowrap; font-variant-numeric: tabular-nums; } .patient select { max-width: 150px; }
+.sichtung, .stufe[aria-pressed=true] { background: #6b737c; color: #fff; font-weight: 700; } .sichtung { flex: none; min-width: 44px; text-align: center; font-size: 12px; border-radius: 10px; padding: 2px 8px; }
+.rot .sichtung, .stufe.rot[aria-pressed=true] { background: #c62828; } .gelb .sichtung, .stufe.gelb[aria-pressed=true] { background: #f2b705; color: #1c1e21; } .gruen .sichtung, .stufe.gruen[aria-pressed=true] { background: #1e7e3b; }
+.einschaetzung { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 6px 8px; margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; } .karte .einschaetzung small { display: block; font-weight: 700; } .log .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.neue-version { border-radius: 0; position: sticky; top: 0; z-index: 5; }
+.auslastung { border-radius: 6px; padding: 2px 10px; } .auslastung.gruen { background: #1e7e3b; color: #fff; } .auslastung.gelb { background: #f2b705; color: #1c1e21; } .auslastung.rot { background: #c62828; color: #fff; }
+.aufnahme p { margin: 0; flex-basis: 100%; }
+.fallwahl { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--rand); border-radius: 6px; padding: 8px; } .fallwahl label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; cursor: pointer; }
+.fallwahl b + small { white-space: nowrap; } .fallwahl span small + small { display: block; } .fallwahl small { color: var(--leise); } .aufnahme input[type=radio] { width: auto; flex: none; } .fallwahl:has(:checked) { border-color: var(--akzent); background: var(--gewaehlt); }
+.akte details { border: 1px solid var(--rand); border-radius: 6px; padding: 8px 10px; margin: 8px 0; } .akte summary { cursor: pointer; font-weight: 600; }
+.gruende { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; }
+.gruende label { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; min-height: 74px; padding: 8px; border: 1px solid var(--rand-stark); border-radius: 6px; cursor: pointer; }
+.gruende .icon { font-size: 22px; } .gruende input { position: absolute; opacity: 0; } .gruende label:has(:checked) { border-color: var(--akzent); background: var(--gewaehlt); outline: 1px solid var(--akzent); } .gruende label:has(:focus-visible) { outline: 2px solid var(--akzent); }
+/* Journal blaettern */
+.journalleiste { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--linie); } .journalleiste .blaettern { margin-left: auto; }
+.blaettern { display: flex; gap: 6px; align-items: center; margin: 6px 0; } .blaettern button { min-width: 34px; } .blaettern span { font-variant-numeric: tabular-nums; } .neue { display: block; width: 100%; margin: 6px 0; border: 0; }
+/* Statistik: Diagramme */
+.saeulen { margin: 0; padding: 22px 0 0 30px; display: flex; flex-direction: column; min-height: 200px; }
+.plot { position: relative; flex: 1; min-height: 150px; } .linie { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--linie); } .linie:first-child { border-color: var(--rand-stark); }
+.linie span { position: absolute; right: 100%; bottom: -.7em; padding-right: 6px; font-size: 12px; color: var(--leise); font-variant-numeric: tabular-nums; }
+.stangen, .achse { display: flex; } .stangen { position: absolute; inset: 0; } .band { position: relative; flex: 1; display: flex; align-items: flex-end; justify-content: center; } .band:hover { background: color-mix(in srgb, var(--akzent) 10%, transparent); }
+.saeule { width: calc(100% - 2px); max-width: 24px; background: var(--akzent); border-radius: 4px 4px 0 0; } .stangen:has(.betont) .band:not(.betont) .saeule { opacity: .45; }
+.wert { position: absolute; font-weight: 700; padding-bottom: 2px; } .achse { height: 20px; } .achse span { flex: 1 1 0; width: 0; text-align: center; font-size: 12px; color: var(--leise); padding-top: 3px; white-space: nowrap; } .achse .betont { color: var(--text); font-weight: 700; }
+.band:hover::after { content: attr(data-tipp); position: absolute; bottom: 100%; left: 50%; translate: -50%; white-space: nowrap; background: var(--text); color: var(--flaeche); border-radius: 4px; padding: 3px 8px; font-size: 13px; z-index: 2; }
+.balken > div { display: grid; grid-template-columns: minmax(90px, 45%) 1fr 34px; gap: 8px; align-items: center; padding: 3px 0; } .balken .name { overflow-wrap: anywhere; } .balken b { text-align: right; font-variant-numeric: tabular-nums; }
+.spur i { display: block; height: 14px; background: var(--akzent); border-radius: 0 4px 4px 0; }
+.kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; } .kacheln section { margin: 0; } .kennzahl p, .typ p { margin: 2px 0 0; color: var(--leise); } .zahl { font-size: 30px; line-height: 1.15; }
+/* Wallboard */
+.wallboard { min-height: 100vh; display: flex; flex-direction: column; font-size: clamp(14px, 1.15vw, 24px); } .wand { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.wallboard h2 { font-size: .9em; } .wallboard .zahl { font-size: 2.6em; } .wallboard .gross .zahl { font-size: 3.6em; line-height: .9; } .wallboard .kacheln { grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); }
+.uhr { display: flex; flex-direction: column; justify-content: center; } .uhr b { font-size: 3em; line-height: 1.1; font-variant-numeric: tabular-nums; } .alarm { background: #b3261e; color: #fff; } .alarm h2, .alarm p { color: #fff; }
+.wallboard .auslastung { display: inline-block; } .haupt-teil { flex: 1; display: grid; grid-template-columns: 3fr 2fr; gap: 12px; } .haupt-teil section { display: flex; flex-direction: column; margin: 0; } .haupt-teil .saeulen { flex: 1; }
+.haupt-teil .karte { margin-bottom: 6px; padding: 6px 8px; } .kartenkopf { display: flex; gap: 6px; align-items: center; } .kartenkopf b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wallboard:fullscreen header, :fullscreen .wallboard header button { display: none; }
+@media (max-width: 900px) { .haupt-teil { grid-template-columns: 1fr; } .wallboard .uhr { grid-column: span 2; } }
+/* Tagesrapport */
+main.blatt { display: block; max-width: 1200px; margin: 0 auto; } .titel { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .titel h2 { font-size: 22px; text-transform: none; color: var(--text); } .titel p { margin: 0; color: var(--leise); }
+.paar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; } .paar.drei { grid-template-columns: repeat(3, 1fr); } .paar section { margin: 0; } .liste { margin-top: 12px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; } th, td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--linie); } th { color: var(--leise); font-size: 12px; } .zahlspalte { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 14px; }
+@media (max-width: 900px) { .paar, .paar.drei { grid-template-columns: 1fr; } }
+@page { size: A4; margin: 12mm; }
+@media print {
+  :root, :root[data-ansicht=dunkel] { color-scheme: light; --grund: #fff; --flaeche: #fff; --text: #1c1e21; --leise: #4a525c; --rand: #ccc; --rand-stark: #999; --linie: #ddd; --akzent: #1d6fd8; --titel: #47564c; }
+  :root .nur-hell { display: revert !important; } :root .nur-dunkel, .kopf-rechts { display: none !important; }
+  * { print-color-adjust: exact; } body { font-size: 11px; } main.blatt { padding: 8px 0; } .rapport section { border: 1px solid var(--rand); padding: 8px; break-inside: avoid; } .rapport .liste { break-inside: auto; } tr { break-inside: avoid; } thead { display: table-header-group; }
+  .rapport .kacheln { grid-template-columns: repeat(7, 1fr); gap: 6px; } .rapport .zahl { font-size: 18px; } .rapport .kacheln h2 { font-size: 9px; } .paar { grid-template-columns: 1fr 1fr; } .paar.drei { grid-template-columns: repeat(3, 1fr); } .saeulen { min-height: 150px; } .plot { min-height: 105px; }
+}
+/* Notfallzentrum: zwei Seiten, Eintraege, Fotos */
+.nfz-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 0 16px; background: var(--flaeche); border-bottom: 1px solid var(--rand); } .nfz-leiste nav { display: flex; gap: 4px; } .nfz-leiste .kennzahlen { margin-left: auto; padding: 6px 0; }
+.nfz-leiste a { display: flex; gap: 8px; align-items: center; padding: 12px 14px; color: inherit; text-decoration: none; font-weight: 600; border-bottom: 3px solid transparent; } .nfz-leiste a[aria-current] { border-color: var(--akzent); color: var(--link); } .nfz-leiste a:hover { background: var(--grund); }
+.wartezimmer { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 8px; } .wartezimmer .patient { margin: 0; }
+.aufgenommen { margin-top: 12px; border: 1px solid var(--gruen); border-left-width: 5px; border-radius: 6px; padding: 8px 10px; } .aufgenommen p { margin: 0 0 4px; } .aufgenommen .breit { min-width: 0; }
+.gruppe h3 { font-size: 13px; margin: 12px 0 4px; } .listenzeile { width: 100%; text-align: left; flex-wrap: nowrap; margin-bottom: 6px; } .listenzeile > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .behandlung [aria-current] { outline: 2px solid var(--akzent); }
+.aktenspalten { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 12px; } @media (max-width: 1100px) { .aktenspalten { grid-template-columns: minmax(0, 1fr); } }
+.aktenkopf p { margin: 4px 0; } .aktenkopf .sichtung { font-size: 14px; } .aktenort { display: flex; flex-wrap: wrap; gap: 0 28px; }
+.eintrag { align-items: center; } .arten { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; } .arten label { position: relative; padding: 8px 12px; border: 1px solid var(--rand-stark); border-radius: 18px; cursor: pointer; } .arten input { position: absolute; opacity: 0; }
+.arten label:has(:checked) { background: var(--akzent); border-color: var(--akzent); color: #fff; } .arten label:has(:focus-visible) { outline: 2px solid var(--text); }
+.vitalfelder { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; width: 100%; } .vitalfeld > span, .ganz > span { display: block; font-size: 13px; color: var(--leise); margin-bottom: 3px; } .vitalfeld input { width: 62px; padding: 9px 8px; } .ganz { grid-column: 1 / -1; }
+.foto img { display: block; max-width: 100%; max-height: 240px; border-radius: 6px; margin: 6px 0; } .foto details { border: 0; padding: 0; margin: 0 0 6px; } .foto summary { font-weight: 400; font-size: 13px; margin: 0; }
+.fotowahl { display: flex; flex-wrap: wrap; gap: 8px; } .fotowahl .knopf, .fotowahl p { margin: 0; } .fotowahl p { flex-basis: 100%; } .knopf { position: relative; } .knopf.neben { background: var(--flaeche); color: inherit; border: 1px solid var(--rand-stark); }
+.fotoform img { max-width: 100%; max-height: 55vh; border-radius: 6px; } .fotowahl.gross .knopf, .scannen, .weiter { flex-basis: 100%; width: 100%; text-align: center; padding: 16px; font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+.handy main { grid-template-columns: minmax(0, 560px); justify-content: center; } .handy input:not([type=file]), .handy select, .handy button { font-size: 16px; min-height: 44px; } .handy h2.fotoname { font-size: 26px; text-transform: none; color: var(--text); margin: 0; } .handy .weiter { margin-top: 16px; }
+.stamm input.kurz { width: 80px; }
+.nfz .zeile select, .akte .zeile select { min-width: 0; max-width: 100%; flex: 0 1 auto; } .aktenspalten .liste { margin-top: 0; }
+@media (max-width: 600px) { header { flex-wrap: wrap; gap: 6px 14px; } header img { height: 40px; } header h1 { font-size: 21px; } .nfz-leiste { padding: 0 8px; } .nfz-leiste a { padding: 12px 8px; } }
+.nfz-leiste + .fehler, .handy main .fehler { position: sticky; top: 0; z-index: 5; }

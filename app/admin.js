@@ -1,0 +1,373 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { PRIOS, ROLLEN, STANDARDFELDER } from '../lib/konstanten.js';
+import { felder, useDaten } from './daten.js';
+import { Icon } from './lucide.js';
+import { Sortierbar } from './sortierbar.js';
+
+const KATEGORIE = { bereit: 'Einsatzbereit (disponierbar)', im_einsatz: 'Im Einsatz', nicht_bereit: 'Nicht einsatzbereit' };
+const RAUMKATEGORIE = { frei: 'Frei (Patient zuordenbar)', belegt: 'Belegt (mit Patient)', gesperrt: 'Gesperrt' };
+const FELDTYP = { text: 'Textzeile', mehrzeilig: 'Mehrzeiliger Text', auswahl: 'Auswahlliste' };
+
+// Neue Konfigurationsseiten hier eintragen
+const MENUE = [
+  ['Einsatzmittel', [
+    ['einheiten', 'Einheiten', 'truck', Einheiten],
+    ['typen', 'Einheitstypen und Icons', 'shapes', Typen],
+    ['status', 'Status', 'list-ordered', Status]]],
+  ['Einsatzführung', [
+    ['einsatzmaske', 'Einsatzmaske', 'clipboard-list', Einsatzmaske],
+    ['stichwoerter', 'Stichwörter', 'text-search', Stichwoerter],
+    ['arten', 'Arten des Notfalls', 'siren', Arten],
+    ['abschluss', 'Abschlussarten', 'circle-check-big', Abschlussarten]]],
+  ['Notfallzentrum', [
+    ['raeume', 'Räume', 'door-open', Raeume],
+    ['raumtypen', 'Raumtypen', 'shapes', Raumtypen],
+    ['raumstatus', 'Raumstatus', 'list-ordered', Raumstatus],
+    ['auslastung', 'Auslastung', 'gauge', Auslastung],
+    ['vitalwerte', 'Vitalwerte', 'activity', Vitalwerte],
+    ['entlassungsgruende', 'Entlassungsgründe', 'log-out', Entlassungsgruende]]],
+  ['System', [
+    ['rollen', 'Rollen und Cevi.DB', 'key-round', Rollen],
+    ['darstellung', 'Logos', 'image', Darstellung],
+    ['loeschen', 'Daten löschen', 'trash-2', Loeschen]]],
+];
+const SEITEN = MENUE.flatMap(([, seiten]) => seiten);
+
+export default function Admin() {
+  const [d, sende, meldung] = useDaten('admin/stammdaten');
+  const [erfolg, setErfolg] = useState('');
+  const [wahl, setWahl] = useState('einheiten');
+  // Seite steht in der Adresse, damit sie nach dem Neuladen bleibt
+  useEffect(() => {
+    const lies = () => { setWahl(location.hash.slice(1)); setErfolg(''); };
+    lies();
+    addEventListener('hashchange', lies);
+    return () => removeEventListener('hashchange', lies);
+  }, []);
+  if (!d) return <p>{meldung || 'Lade …'}</p>;
+  const tue = async (aktion, body, text = 'Gespeichert.') => {
+    setErfolg('');
+    const r = await sende(`admin/${aktion}`, body);
+    if (r) setErfolg(text);
+    return r;
+  };
+  const [aktiv, titel, , Seite] = SEITEN.find(([id]) => id === wahl) ?? SEITEN[0];
+  return <div className="verwaltung">
+    <nav aria-label="Administration">{MENUE.map(([gruppe, seiten]) => <div key={gruppe}><h2>{gruppe}</h2>
+      {seiten.map(([id, name, icon]) => <a key={id} href={`#${id}`} aria-current={id === aktiv ? 'page' : undefined}><Icon name={icon} /> {name}</a>)}</div>)}</nav>
+    <div className="inhalt">
+      {meldung ? <div className="fehler" role="alert">{meldung}</div> : erfolg && <div className="erfolg" role="status">{erfolg}</div>}
+      <section key={aktiv}><h2>{titel}</h2><Seite d={d} tue={tue} /></section>
+    </div>
+  </div>;
+}
+
+/** Eine Zeile zum Bearbeiten, ohne `eintrag` zum Anlegen. */
+function Zeile({ tue, ziel, eintrag, name = eintrag?.name, zusatz, gesperrt, children }) {
+  const [runde, setRunde] = useState(0); // leert das Formular nach dem Anlegen
+  const speichern = async (ev) => {
+    const r = await tue(`${ziel}Speichern`, { ...felder(ev), ...zusatz, id: eintrag?.id });
+    if (r && !eintrag) setRunde(runde + 1);
+  };
+  const loeschen = () => confirm(`«${name}» wirklich löschen?`) && tue(`${ziel}Loeschen`, { id: eintrag.id });
+  return <form key={runde} className={`stamm ${eintrag ? '' : 'neu'}`} onSubmit={speichern}>
+    {children}
+    <button className="haupt">{eintrag ? 'Speichern' : 'Hinzufügen'}</button>
+    {eintrag && <button type="button" disabled={Boolean(gesperrt)} title={gesperrt || undefined} onClick={loeschen}>Löschen</button>}
+  </form>;
+}
+// Als Schluessel einer Zeile: Aenderungen von anderen erscheinen, ohne laufende Eingaben in anderen Zeilen zu stoeren
+const stand = ({ position, im_einsatz, belegt, ...werte }) => JSON.stringify(werte);
+
+const Auswahl = ({ name, wert, label, optionen, ...rest }) =>
+  <select name={name} defaultValue={wert} aria-label={label} {...rest}>{optionen.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>;
+
+function Einheiten({ d, tue }) {
+  const typen = d.typen.map((t) => [t.id, t.name]);
+  return <>
+    {d.einheiten.map((u) => <Zeile key={stand(u)} tue={tue} ziel="einheit" eintrag={u} gesperrt={u.im_einsatz && 'Gerade im Einsatz'}>
+      <Icon name={d.typen.find((t) => t.id === u.typ_id)?.icon} /><input name="name" defaultValue={u.name} aria-label="Name" required />
+      <Auswahl name="typId" wert={u.typ_id} label="Typ" optionen={typen} /></Zeile>)}
+    <Zeile tue={tue} ziel="einheit">
+      <Icon name="plus" /><input name="name" placeholder="Neue Einheit" aria-label="Name" required />
+      <Auswahl name="typId" label="Typ" optionen={typen} /></Zeile>
+  </>;
+}
+
+function Typen({ d, tue }) {
+  return <>
+    {d.typen.map((t) => <Zeile key={stand(t)} tue={tue} ziel="typ" eintrag={t}>
+      <input name="name" defaultValue={t.name} aria-label="Name" required /><IconWahl start={t.icon} /></Zeile>)}
+    <Zeile tue={tue} ziel="typ">
+      <input name="name" placeholder="Neuer Typ" aria-label="Name" required /><IconWahl start="users" /></Zeile>
+  </>;
+}
+
+function IconWahl({ start }) {
+  const [name, setName] = useState(start);
+  const [offen, setOffen] = useState(false);
+  const [suche, setSuche] = useState('');
+  const [alle, setAlle] = useState(null);
+  useEffect(() => { if (offen && !alle) fetch('/lucide/index.json').then((r) => r.json()).then(setAlle); }, [offen, alle]);
+  const s = suche.trim().toLowerCase();
+  const namen = Object.keys(alle ?? {});
+  // Treffer im Namen vor Treffern in den Suchbegriffen
+  const treffer = [...new Set([...namen.filter((n) => n.includes(s)), ...namen.filter((n) => alle[n].some((t) => t.includes(s)))])];
+  return <>
+    <input type="hidden" name="icon" value={name} />
+    <button type="button" aria-expanded={offen} onClick={() => setOffen(!offen)}><Icon name={name} /> {name}</button>
+    {offen && <div className="iconwahl">
+      <input value={suche} onChange={(e) => setSuche(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+        placeholder="Icon suchen (englisch, z.B. ambulance)" autoFocus />
+      <div className="raster">{treffer.slice(0, 80).map((n) =>
+        <button key={n} type="button" title={n} aria-label={n} className={n === name ? 'haupt' : ''} onClick={() => { setName(n); setOffen(false); }}><Icon name={n} /></button>)}</div>
+      <small>{!alle ? 'Lade …' : treffer.length > 80 ? `80 von ${treffer.length} Icons, Suche eingrenzen` : `${treffer.length} Icons`} · <a href="https://lucide.dev/icons/" target="_blank" rel="noreferrer">Übersicht</a></small>
+    </div>}
+  </>;
+}
+
+function Status({ d, tue }) {
+  const von = (kategorie) => d.status.filter((s) => s.kategorie === kategorie).map((s) => [s.id, `${s.nummer} ${s.name}`]);
+  return <>
+    <p>Die Einsatzzentrale sieht die Status in dieser Reihenfolge. Zum Ordnen am Griff ⠿ ziehen.</p>
+    <Sortierbar eintraege={d.status} name={(s) => s.name} onOrdnen={(ids) => tue('statusOrdnen', { ids })}>
+      {(s) => <Zeile key={stand(s)} tue={tue} ziel="status" eintrag={s}><StatusFelder s={s} /></Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="status"><StatusFelder s={{ farbe: '#1d6fd8', kategorie: 'bereit' }} /></Zeile>
+    <p><small>Nur einsatzbereite Einheiten lassen sich disponieren. «Im Einsatz» ist nur mit zugeteiltem Einsatz wählbar, die anderen Kategorien lösen die Einheit vom Einsatz.</small></p>
+    <h2>Automatische Status</h2>
+    <form key={stand(d.einstellung)} className="stamm neu" onSubmit={(ev) => tue('einstellungSpeichern', felder(ev))}>
+      <label>Beim Disponieren <Auswahl name="statusDisposition" wert={d.einstellung.status_disposition} optionen={von('im_einsatz')} /></label>
+      <label>Nach Einsatzabschluss <Auswahl name="statusAbschluss" wert={d.einstellung.status_abschluss} optionen={von('bereit')} /></label>
+      <button className="haupt">Speichern</button>
+    </form>
+  </>;
+}
+const StatusFelder = ({ s }) => <>
+  <input name="nummer" type="number" min="1" max="99" defaultValue={s.nummer} placeholder="Nr." aria-label="Nummer" required />
+  <input name="name" defaultValue={s.name} placeholder="Neuer Status" aria-label="Name" required />
+  <input name="farbe" type="color" defaultValue={s.farbe} aria-label="Farbe" />
+  <Auswahl name="kategorie" wert={s.kategorie} label="Kategorie" optionen={Object.entries(KATEGORIE)} />
+</>;
+
+function Einsatzmaske({ d, tue }) {
+  return <>
+    <p>Diese Felder erscheinen beim Eröffnen eines Einsatzes. Zum Ordnen am Griff ⠿ ziehen.</p>
+    <Sortierbar eintraege={d.felder} name={(f) => f.bezeichnung} onOrdnen={(ids) => tue('feldOrdnen', { ids })}>
+      {(f) => <Zeile key={stand(f)} tue={tue} ziel="feld" eintrag={f} name={f.bezeichnung}
+        gesperrt={STANDARDFELDER.includes(f.schluessel) && 'Standardfeld, lässt sich nur ausblenden'}><FeldFelder f={f} /></Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="feld"><FeldFelder f={{ typ: 'text', aktiv: true, optionen: [] }} /></Zeile>
+    <p><small>Bereits erfasste Einsätze behalten ihre Angaben, auch wenn ein Feld geändert oder gelöscht wird.</small></p>
+  </>;
+}
+function FeldFelder({ f }) {
+  const [typ, setTyp] = useState(f.typ);
+  const standard = STANDARDFELDER.includes(f.schluessel), stichwort = f.schluessel === 'stichwort';
+  return <>
+    <input name="bezeichnung" defaultValue={f.bezeichnung} placeholder="Neues Feld" aria-label="Bezeichnung" required />
+    <select name="typ" value={typ} onChange={(e) => setTyp(e.target.value)} disabled={standard} aria-label="Art des Feldes">
+      {Object.entries(FELDTYP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+    <label><input type="checkbox" name="pflicht" defaultChecked={f.pflicht} disabled={stichwort} /> Pflicht</label>
+    <label><input type="checkbox" name="aktiv" defaultChecked={f.aktiv} disabled={stichwort} /> Anzeigen</label>
+    {typ === 'auswahl' && !standard && <textarea name="optionen" rows="3" defaultValue={f.optionen.join('\n')} placeholder="Eine Möglichkeit pro Zeile" aria-label="Möglichkeiten" required />}
+  </>;
+}
+
+function Stichwoerter({ d, tue }) {
+  const arten = [['', 'Art offen'], ...d.arten.map((a) => [a.id, a.name])], prios = [['', 'Priorität offen'], ...Object.entries(PRIOS)];
+  const zeilen = (s) => <><input name="name" defaultValue={s.name} placeholder="Neues Stichwort" aria-label="Stichwort" required />
+    <Auswahl name="artId" wert={s.art_id ?? ''} label="Art" optionen={arten} /><Auswahl name="prio" wert={s.prio ?? ''} label="Priorität" optionen={prios} /></>;
+  return <>
+    <p>Die Einsatzzentrale erhält diese Stichwörter beim Tippen als Vorschlag. Art und Priorität werden mit übernommen. Andere Stichwörter bleiben möglich.</p>
+    {d.stichwoerter.map((s) => <Zeile key={stand(s)} tue={tue} ziel="stichwort" eintrag={s}>{zeilen(s)}</Zeile>)}
+    <Zeile tue={tue} ziel="stichwort">{zeilen({})}</Zeile>
+  </>;
+}
+
+const Anzeigen = ({ an }) => <label><input type="checkbox" name="aktiv" defaultChecked={an} /> Anzeigen</label>;
+const AUSBLENDEN = <p><small>Bereits verwendete Einträge lassen sich nicht löschen, nur ausblenden. Frühere Einsätze zeigen sie weiterhin.</small></p>;
+
+function Arten({ d, tue }) {
+  const zeilen = (a) => <><input name="name" defaultValue={a.name} placeholder="Neue Art" aria-label="Name" required />
+    <input name="farbe" type="color" defaultValue={a.farbe} aria-label="Farbe" /><IconWahl start={a.icon} /><Anzeigen an={a.aktiv} /></>;
+  return <>
+    <Sortierbar eintraege={d.arten} name={(a) => a.name} onOrdnen={(ids) => tue('artOrdnen', { ids })}>
+      {(a) => <Zeile key={stand(a)} tue={tue} ziel="art" eintrag={a}>{zeilen(a)}</Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="art">{zeilen({ farbe: '#1d6fd8', icon: 'circle-alert', aktiv: true })}</Zeile>
+    {AUSBLENDEN}
+  </>;
+}
+
+function Abschlussarten({ d, tue }) {
+  const zeilen = (a) => <><input name="name" defaultValue={a.name} placeholder="Neue Abschlussart" aria-label="Name" required /><Anzeigen an={a.aktiv} /></>;
+  return <>
+    <p>Zur Auswahl beim Abschliessen eines Einsatzes. Die oberste ist vorgewählt.</p>
+    <Sortierbar eintraege={d.abschlussarten} name={(a) => a.name} onOrdnen={(ids) => tue('abschlussOrdnen', { ids })}>
+      {(a) => <Zeile key={stand(a)} tue={tue} ziel="abschluss" eintrag={a}>{zeilen(a)}</Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="abschluss">{zeilen({ aktiv: true })}</Zeile>
+    {AUSBLENDEN}
+  </>;
+}
+
+function Raeume({ d, tue }) {
+  const typen = d.raumtypen.map((t) => [t.id, t.name]);
+  const plaetze = (n) => <label>Plätze <input name="plaetze" type="number" min="1" max="99" defaultValue={n} required /></label>;
+  return <>
+    <p>Ein Raum mit mehreren Plätzen bleibt «Frei», bis der letzte Platz vergeben ist, und wird nach einer Entlassung nicht automatisch gesperrt.</p>
+    <Sortierbar eintraege={d.raeume} name={(r) => r.name} onOrdnen={(ids) => tue('raumOrdnen', { ids })}>
+      {(r) => <Zeile key={stand(r)} tue={tue} ziel="raum" eintrag={r} gesperrt={r.belegt && 'Gerade belegt'}>
+        <Icon name={d.raumtypen.find((t) => t.id === r.typ_id)?.icon} /><input name="name" defaultValue={r.name} aria-label="Name" required />
+        <Auswahl name="typId" wert={r.typ_id} label="Raumtyp" optionen={typen} />{plaetze(r.plaetze)}</Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="raum"><Icon name="plus" /><input name="name" placeholder="Neuer Raum" aria-label="Name" required />
+      <Auswahl name="typId" label="Raumtyp" optionen={typen} />{plaetze(1)}</Zeile>
+  </>;
+}
+
+function Raumtypen({ d, tue }) {
+  return <>
+    {d.raumtypen.map((t) => <Zeile key={stand(t)} tue={tue} ziel="raumtyp" eintrag={t}>
+      <input name="name" defaultValue={t.name} aria-label="Name" required /><IconWahl start={t.icon} /></Zeile>)}
+    <Zeile tue={tue} ziel="raumtyp"><input name="name" placeholder="Neuer Raumtyp" aria-label="Name" required /><IconWahl start="bed" /></Zeile>
+  </>;
+}
+
+function Raumstatus({ d, tue }) {
+  const von = (...kategorien) => d.raumstatus.filter((s) => kategorien.includes(s.kategorie)).map((s) => [s.id, s.name]);
+  const zeilen = (s) => <><input name="name" defaultValue={s.name} placeholder="Neuer Raumstatus" aria-label="Name" required />
+    <input name="farbe" type="color" defaultValue={s.farbe} aria-label="Farbe" />
+    <Auswahl name="kategorie" wert={s.kategorie} label="Kategorie" optionen={Object.entries(RAUMKATEGORIE)} /></>;
+  return <>
+    <Sortierbar eintraege={d.raumstatus} name={(s) => s.name} onOrdnen={(ids) => tue('raumstatusOrdnen', { ids })}>
+      {(s) => <Zeile key={stand(s)} tue={tue} ziel="raumstatus" eintrag={s}>{zeilen(s)}</Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="raumstatus">{zeilen({ farbe: '#7a808a', kategorie: 'gesperrt' })}</Zeile>
+    <h2>Automatische Status</h2>
+    <form key={JSON.stringify([d.raumeinstellung.status_belegung, d.raumeinstellung.status_verlassen])} className="stamm neu" onSubmit={(ev) => tue('raumeinstellungSpeichern', felder(ev))}>
+      <label>Beim Zuordnen <Auswahl name="statusBelegung" wert={d.raumeinstellung.status_belegung} optionen={von('belegt')} /></label>
+      <label>Nach Entlassung oder Verlegung <Auswahl name="statusVerlassen" wert={d.raumeinstellung.status_verlassen} optionen={von('frei', 'gesperrt')} /></label>
+      <button className="haupt">Speichern</button>
+    </form>
+  </>;
+}
+
+function Auslastung({ d, tue }) {
+  const { auslastung_gelb: gelb, auslastung_rot: rot } = d.raumeinstellung;
+  const feld = (name, wert, text) => <label>{text} <input name={name} type="number" min="1" max="100" defaultValue={wert} required /> %</label>;
+  return <>
+    <p>Die Anzahl freier Plätze wechselt im Notfallzentrum die Farbe, je nachdem wie viele Plätze vergeben sind. Gesperrte Räume, zum Beispiel in Desinfizierung, zählen als vergeben.</p>
+    <form key={`${gelb}-${rot}`} className="stamm neu" onSubmit={(ev) => tue('auslastungSpeichern', felder(ev))}>
+      {feld('gelb', gelb, 'Gelb ab')}{feld('rot', rot, 'Rot ab')}<button className="haupt">Speichern</button></form>
+    <p><span className="auslastung gruen">Grün unter {gelb} %</span> <span className="auslastung gelb">Gelb ab {gelb} %</span> <span className="auslastung rot">Rot ab {rot} % und wenn kein Platz mehr frei ist</span></p>
+  </>;
+}
+
+const VITALTYP = { zahl: 'Zahl', blutdruck: 'Zwei Zahlen (z.B. 120 / 80)', text: 'Freitext' };
+function Vitalwerte({ d, tue }) {
+  return <>
+    <p>Diese Felder erscheinen in der Behandlung beim Eintrag «Vitalwerte», in dieser Reihenfolge.</p>
+    <Sortierbar eintraege={d.vitalfelder} name={(f) => f.name} onOrdnen={(ids) => tue('vitalfeldOrdnen', { ids })}>
+      {(f) => <Zeile key={stand(f)} tue={tue} ziel="vitalfeld" eintrag={f}><VitalFelder f={f} /></Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="vitalfeld"><VitalFelder f={{ typ: 'zahl', aktiv: true }} /></Zeile>
+    <p><small>«Von» und «bis» fangen Tippfehler ab: Werte ausserhalb werden abgelehnt. Es sind keine Normalwerte, also grosszügig wählen. Bereits erfasste Messungen bleiben, auch wenn ein Feld geändert oder gelöscht wird.</small></p>
+  </>;
+}
+function VitalFelder({ f }) {
+  const [typ, setTyp] = useState(f.typ);
+  return <><input name="name" defaultValue={f.name} placeholder="Neuer Wert" aria-label="Name" required />
+    <select name="typ" value={typ} onChange={(e) => setTyp(e.target.value)} aria-label="Art des Feldes">{Object.entries(VITALTYP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+    {typ !== 'text' && <><input name="einheit" className="kurz" defaultValue={f.einheit} placeholder="Einheit" aria-label="Einheit" />
+      <label>von <input name="min" type="number" step="any" defaultValue={f.min ?? ''} /></label><label>bis <input name="max" type="number" step="any" defaultValue={f.max ?? ''} /></label></>}
+    <Anzeigen an={f.aktiv} /></>;
+}
+
+function Entlassungsgruende({ d, tue }) {
+  const zeilen = (g) => <><input name="name" defaultValue={g.name} placeholder="Neuer Entlassungsgrund" aria-label="Name" required /><IconWahl start={g.icon} /><Anzeigen an={g.aktiv} /></>;
+  return <>
+    <p>Zur Auswahl beim Entlassen im Notfallzentrum, in dieser Reihenfolge. Ein falsch gewählter Grund lässt sich dort am geschlossenen Fall korrigieren.</p>
+    <Sortierbar eintraege={d.entlassungsgruende} name={(g) => g.name} onOrdnen={(ids) => tue('entlassungsgrundOrdnen', { ids })}>
+      {(g) => <Zeile key={stand(g)} tue={tue} ziel="entlassungsgrund" eintrag={g}>{zeilen(g)}</Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="entlassungsgrund">{zeilen({ icon: 'log-out', aktiv: true })}</Zeile>
+    <p><small>Bereits verwendete Gründe lassen sich nicht löschen, nur ausblenden. Frühere Fälle zeigen sie weiterhin.</small></p>
+  </>;
+}
+
+function Rollen({ d, tue }) {
+  return <>
+    <div className="hinweis"><b>Noch ohne Wirkung:</b> Die Zuordnung greift erst, wenn der Login über die Cevi.DB eingebaut ist. Bis dahin wählt man die Rolle beim Anmelden frei.</div>
+    <p>Wer in der Cevi.DB einer dieser Gruppen angehört, erhält die Rolle im Einsatzleitsystem. Die Gruppen-ID steht in der Adresse der Gruppe, zum Beispiel db.cevi.ch/groups/<b>1234</b>.
+      Mit einer Cevi.DB-Rolle (z.B. «Mitglied») gilt die Zuordnung nur für Personen mit genau dieser Rolle in der Gruppe, sonst für alle.</p>
+    {Object.entries(ROLLEN).map(([rolle, name]) => <div key={rolle} className="block"><h3>{name}</h3>
+      {d.zuordnungen.filter((z) => z.rolle === rolle).map((z) => <Zeile key={stand(z)} tue={tue} ziel="zuordnung" eintrag={z} name={z.gruppe_name} zusatz={{ rolle }}>
+        <ZuordnungFelder z={z} /><a href={`https://db.cevi.ch/groups/${z.gruppe_id}`} target="_blank" rel="noreferrer">prüfen</a></Zeile>)}
+      <Zeile tue={tue} ziel="zuordnung" zusatz={{ rolle }}><ZuordnungFelder z={{}} /></Zeile>
+    </div>)}
+  </>;
+}
+const ZuordnungFelder = ({ z }) => <>
+  <input name="gruppeId" type="number" min="1" defaultValue={z.gruppe_id} placeholder="Gruppen-ID" aria-label="Gruppen-ID" required />
+  <input name="gruppeName" defaultValue={z.gruppe_name} placeholder="Name der Gruppe" aria-label="Name der Gruppe" required />
+  <input name="cevidbRolle" defaultValue={z.cevidb_rolle} placeholder="Cevi.DB-Rolle (leer = alle)" aria-label="Cevi.DB-Rolle" />
+</>;
+
+function Darstellung({ d, tue }) {
+  const [version, setVersion] = useState(0);
+  const sende = async (aktion, body) => { if (await tue(aktion, body)) { dispatchEvent(new Event('logo')); setVersion(version + 1); } };
+  const lade = (variante) => (ev) => {
+    const [datei] = ev.target.files;
+    ev.target.value = '';
+    if (!datei) return;
+    const leser = new FileReader();
+    leser.onload = () => sende('logoSpeichern', { variante, datei: leser.result });
+    leser.readAsDataURL(datei);
+  };
+  return <>
+    <p>Das Logo steht auf allen Seiten oben links, auch auf der Login-Seite. Möglich sind SVG, PNG, JPEG und WebP bis 500 KB.</p>
+    <div className="logos">{[['hell', 'Helle Ansicht'], ['dunkel', 'Dunkle Ansicht']].map(([variante, name]) => <div key={variante}><h3>{name}</h3>
+      <img className={`vorschau ${variante}`} src={`/api/logo/${variante}?a=${version}`} alt={`Logo, ${name}`} />
+      <div className="zeile">
+        <label className="knopf haupt">Logo ersetzen …<input type="file" accept=".svg,.png,.jpg,.jpeg,.webp" onChange={lade(variante)} /></label>
+        {d.eigeneLogos.includes(variante) && <button onClick={() => sende('logoLoeschen', { variante })}>Standardlogo wiederherstellen</button>}
+      </div></div>)}
+    </div>
+  </>;
+}
+
+const UMFANG = {
+  einsatzdaten: ['Einsatz- und Patientendaten', 'Einsätze, Notrufe, Journal, Patienten, Behandlungsprotokolle und Fotos. Einheiten, Einstellungen und die Personenliste zu den Armbändern bleiben.'],
+  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten, Abschlussarten, Vitalwerte und Entlassungsgründe gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
+};
+const BESTAND = { einsaetze: 'Einsätze', notrufe: 'Notrufe', journal: 'Journaleinträge', patienten: 'Patienten' };
+
+function Loeschen({ tue }) {
+  const [umfang, setUmfang] = useState('einsatzdaten');
+  const [code, setCode] = useState(null);
+  const bestaetigen = async (ev) => {
+    const r = await tue('datenLoeschen', { ...felder(ev), codeId: code.id }, 'Daten gelöscht.');
+    setCode(null); // ein Code gilt fuer genau einen Versuch
+    if (r) dispatchEvent(new Event('logo'));
+  };
+  if (!code) return <form className="loeschen" onSubmit={async (ev) => { ev.preventDefault(); setCode(await tue('loeschcode', { umfang }, '')); }}>
+    <p>Löscht Daten endgültig, zum Beispiel nach einer Übung. Vorher eine Sicherung der Datenbank anlegen, falls etwas aufbewahrt werden muss.</p>
+    {Object.entries(UMFANG).map(([k, [name, text]]) => <label key={k} className="umfang">
+      <input type="radio" name="umfang" checked={umfang === k} onChange={() => setUmfang(k)} /><span><b>{name}</b><small>{text}</small></span></label>)}
+    <button>Weiter …</button>
+  </form>;
+  const zahlen = code.umfang === 'alles' ? { ...BESTAND, personen: 'Personen zu Armbändern', einheiten: 'Einheiten', raeume: 'Räume' } : BESTAND;
+  return <form className="loeschen" onSubmit={bestaetigen}>
+    <h3>{UMFANG[code.umfang][0]} endgültig löschen</h3>
+    {code.bestand.laufend > 0 && <div className="fehler" role="alert"><b>Achtung, noch laufende Einsätze: {code.bestand.laufend}.</b> Auch sie werden gelöscht.</div>}
+    <dl>{Object.entries(zahlen).map(([k, name]) => <div key={k}><dt>{name}</dt><dd>{code.bestand[k]}</dd></div>)}</dl>
+    <label><input type="checkbox" name="verstanden" required /> Ich habe verstanden, dass sich das nicht rückgängig machen lässt.</label>
+    <p>Zur Bestätigung diesen Code abtippen, er gilt 5 Minuten:</p>
+    <div className="zeile"><span className="sicherheitscode">{code.code}</span>
+      <input name="code" aria-label="Code abtippen" autoComplete="off" maxLength="6" required onPaste={(ev) => ev.preventDefault()} /></div>
+    <div className="zeile"><button type="button" onClick={() => setCode(null)}>Abbrechen</button><button className="gefahr">Endgültig löschen</button></div>
+  </form>;
+}

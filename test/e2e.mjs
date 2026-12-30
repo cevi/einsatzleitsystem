@@ -16,6 +16,33 @@ const ok = (wert, soll, was) => { assert.deepEqual(wert, soll, was); console.log
 
 const ez = (await call('login', { body: { name: 'Eva EZ', rolle: 'ez' } })).cookie;
 const nfz = (await call('login', { body: { name: 'Nils NFZ', rolle: 'nfz' } })).cookie;
+const admin = (await call('login', { body: { name: 'Ada Admin', rolle: 'admin' } })).cookie;
+const leitung = (await call('login', { body: { name: 'Lea Leitung', rolle: 'leitung' } })).cookie;
+// Stammdaten ohne IDs, Einstellung ueber die Statusnummern: so sind zwei Staende vergleichbar
+const startwerte = async () => {
+  const s = (await call('admin/stammdaten', { cookie: admin })).data;
+  const ohne = (l) => l.map(({ id, art_id, ...w }) => ({ ...w, art: s.arten.find((a) => a.id === art_id)?.name }));
+  const nummer = (id) => s.status.find((x) => x.id === id).nummer;
+  const raumname = (id) => s.raumstatus.find((x) => x.id === id).name;
+  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
+    logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss)] };
+};
+const frisch = await startwerte();
+// Ganzes Journal, aelteste zuerst, ueber alle Seiten
+const journalVon = async (cookie, rest = '&admin=1') => {
+  const alle = [];
+  for (let seite = 1; ; seite++) {
+    const { eintraege, total } = (await call(`ez/journal?anzahl=100&seite=${seite}${rest}`, { cookie })).data;
+    alle.push(...eintraege);
+    if (!eintraege.length || alle.length >= total) return alle.reverse();
+  }
+};
+const lageEz = async () => ({ ...(await call('ez/lage', { cookie: ez })).data, journal: await journalVon(ez) });
+const statusId = Object.fromEntries((await lageEz()).status.map((s) => [s.nummer, s.id]));
+const felder = Object.fromEntries((await lageEz()).formular.map((f) => [f.schluessel, f.id]));
+const arten = Object.fromEntries((await lageEz()).arten.map((a) => [a.name, String(a.id)]));
+const HILFE = arten['Allg. Hilfe'];
+const neuerEinsatz = (werte, rest) => call('ez/einsatzNeu', { cookie: ez, body: { felder: Object.fromEntries(Object.entries(werte).map(([k, w]) => [felder[k] ?? k, w])), ...rest } });
 
 const notruf = { externalId: 'chat-1', fallnummer: 'TEST-001', name: 'Testperson', lat: 47.1, lng: 8.1 };
 ok((await call('v1/notrufe', { body: notruf, token: 'falsch' })).status, 401, 'Notruf ohne gültiges Token abgelehnt');
@@ -23,31 +50,156 @@ const a = await call('v1/notrufe', { body: notruf, token: 'dev-token' });
 const b = await call('v1/notrufe', { body: { ...notruf, genauigkeit: 12 }, token: 'dev-token' });
 ok(a.data.id, b.data.id, 'Doppelt gesendeter Notruf ergibt nur einen');
 
-const e = (await call('ez/einsatzNeu', { cookie: ez, body: { notrufId: a.data.id, stichwort: 'Sturz', art: 'sanitaet', prio: 2 } })).data.id;
+const e = (await neuerEinsatz({ stichwort: 'Sturz', art: arten['Sanität'], prio: '2', melder: 'Testperson' }, { notrufId: a.data.id })).data.id;
 ok((await call('ez/disponieren', { cookie: ez, body: { einsatzId: e, einheitId: 1 } })).status, 200, 'Einheit disponiert');
 ok((await call('ez/disponieren', { cookie: ez, body: { einsatzId: e, einheitId: 1 } })).status, 409, 'Keine Doppeldisposition');
-await call('ez/status', { cookie: ez, body: { einheitId: 1, status: 'vor_ort' } });
+ok((await lageEz()).einheiten.find((x) => x.id === 1).status_id, statusId[3], 'Disposition setzt Status 3');
+ok((await call('ez/status', { cookie: ez, body: { einheitId: 1, statusId: statusId[4] } })).status, 200, 'Status 4 mit Einsatz erlaubt');
+ok((await call('ez/status', { cookie: ez, body: { einheitId: 2, statusId: statusId[4] } })).status, 409, 'Status 4 ohne Einsatz abgelehnt');
+ok((await call('admin/einheitLoeschen', { cookie: admin, body: { id: 1 } })).status, 409, 'Einheit im Einsatz ist nicht löschbar');
+
 await call('ez/journal', { cookie: ez, body: { einsatzId: e, text: 'Person ansprechbar' } });
-await call('ez/patientAnmelden', { cookie: ez, body: { einsatzId: e } });
+await call('ez/patientAnmelden', { cookie: ez, body: { einsatzId: e, einschaetzung: 'Verdacht auf Handgelenkfraktur' } });
 
 ok((await call('nfz/uebersicht', { cookie: ez })).status, 403, 'EZ sieht das Notfallzentrum nicht');
 ok((await call('ez/lage', { cookie: nfz })).status, 403, 'NFZ sieht die Einsatzleitung nicht');
+ok(Boolean((await call('version')).data.version), true, 'Version ist abrufbar');
 ok((await call('ez/lage')).status, 401, 'Ohne Anmeldung kein Zugriff');
 
 const u = (await call('nfz/uebersicht', { cookie: nfz })).data;
 const p = (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04:a1:b2:c3:d4:e5:f6', anmeldungId: u.angemeldet[0].id } })).data.id;
 await call('nfz/eintrag', { cookie: nfz, body: { patientId: p, art: 'befund', text: 'Testbefund' } });
+ok(u.angemeldet[0].einschaetzung, 'Verdacht auf Handgelenkfraktur', 'Notfallzentrum sieht die Ersteinschätzung');
+ok((await call(`nfz/akte/${p}`, { cookie: nfz })).data.protokoll.find((l) => l.art === 'einschaetzung').text, 'Verdacht auf Handgelenkfraktur', 'Ersteinschätzung steht im Behandlungsprotokoll');
+ok([JSON.stringify(await lageEz()).includes('Handgelenk'), (await lageEz()).journal.some((j) => j.text.includes('mit Ersteinschätzung'))], [false, true], 'Journal vermerkt die Ersteinschätzung ohne Inhalt');
 ok((await call(`nfz/akte/${p}`, { cookie: nfz })).data.patient.name, 'Anna Muster', 'Person über Armband erkannt');
-ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04000000000000' } })).status, 404, 'Unbekanntes Band verlangt Namen');
+ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04000000000000' } })).data, { unbekannt: true }, 'Unbekanntes Band verlangt Namen');
 
 ok((await call('ez/standort', { cookie: ez, body: { einsatzId: e, lat: 46.5028, lng: 8.3012 } })).status, 200, 'Standort auf der Karte gesetzt');
 ok((await call('ez/standort', { cookie: nfz, body: { einsatzId: e, lat: 46.5, lng: 8.3 } })).status, 403, 'NFZ kann keinen Standort setzen');
 
-await call('ez/abschliessen', { cookie: ez, body: { einsatzId: e, abschlussart: 'erledigt' } });
-const lage = (await call('ez/lage', { cookie: ez })).data;
-ok(lage.einheiten.find((x) => x.id === 1).status, 'frei', 'Abschluss gibt Einheiten frei');
+const abschluss = Object.fromEntries((await lageEz()).abschlussarten.map((a) => [a.name, a.id]));
+ok((await call('ez/abschliessen', { cookie: ez, body: { einsatzId: e, abschlussartId: 9999 } })).status, 409, 'Unbekannte Abschlussart abgelehnt');
+await call('ez/abschliessen', { cookie: ez, body: { einsatzId: e, abschlussartId: abschluss['Auftrag erledigt'] } });
+
+const lage = await lageEz();
+ok(lage.einheiten.find((x) => x.id === 1).status_id, statusId[1], 'Abschluss gibt Einheiten mit Status 1 frei');
 ok(lage.journal.length >= 7, true, 'Handlungen stehen im Journal');
 ok(JSON.stringify(lage).includes('Testbefund') || JSON.stringify(lage).includes('Anna Muster'), false, 'Keine Patientendaten in der Lage');
+
+// Administration
+const verwalte = async (aktion, body, cookie = admin) => (await call(`admin/${aktion}`, { cookie, body })).status;
+const stamm = async () => (await call('admin/stammdaten', { cookie: admin })).data;
+ok([await verwalte('statusLoeschen', { id: 1 }, ez), await verwalte('statusLoeschen', { id: 1 }, nfz)], [403, 403], 'EZ und NFZ dürfen nichts verwalten');
+ok([(await call('ez/lage', { cookie: admin })).status, (await call('nfz/uebersicht', { cookie: admin })).status], [403, 403], 'Administration sieht weder Einsätze noch Patienten');
+ok((await stamm()).status.map((s) => `${s.nummer} ${s.name}`),
+  ['1 Einsatzbereit Funk', '2 Einsatzbereit NFZ', '3 Unterwegs zu Einsatz', '4 An Einsatzstelle', '6 Nicht einsatzbereit'], 'Vorgegebene Status');
+ok(await verwalte('typSpeichern', { name: 'Technik', icon: '../x' }), 400, 'Unbekanntes Icon abgelehnt');
+ok(await verwalte('typSpeichern', { name: 'Technik', icon: 'wrench' }), 200, 'Einheitstyp angelegt');
+const technik = (await stamm()).typen.find((t) => t.name === 'Technik');
+ok(await verwalte('einheitSpeichern', { name: 'Technik 1', typId: technik.id }), 200, 'Einheit angelegt');
+ok(await verwalte('einheitSpeichern', { name: 'Technik 1', typId: technik.id }), 409, 'Doppelter Name abgelehnt');
+ok(await verwalte('typSpeichern', { ...technik, icon: 'hammer' }), 200, 'Icon geändert');
+const t1 = (await lageEz()).einheiten.find((x) => x.name === 'Technik 1');
+ok([t1.icon, t1.status_id], ['hammer', statusId[1]], 'EZ sieht neue Einheit mit Icon');
+ok(await verwalte('einheitSpeichern', { id: t1.id, name: 'Technik A', typId: technik.id }), 200, 'Einheit umbenannt');
+ok(await verwalte('typLoeschen', { id: technik.id }), 409, 'Verwendeter Typ ist nicht löschbar');
+ok(await verwalte('statusSpeichern', { nummer: 7, name: 'Pause', farbe: '#123456', kategorie: 'nicht_bereit' }), 200, 'Status angelegt');
+const pause = (await stamm()).status.find((s) => s.nummer === 7);
+await call('ez/status', { cookie: ez, body: { einheitId: t1.id, statusId: pause.id } });
+ok(await verwalte('statusLoeschen', { id: pause.id }), 409, 'Verwendeter Status ist nicht löschbar');
+ok(await verwalte('statusSpeichern', { ...pause, kategorie: 'bereit' }), 409, 'Kategorie eines verwendeten Status bleibt');
+ok(await verwalte('statusSpeichern', { ...pause, nummer: 8, name: 'Verpflegung' }), 200, 'Status umbenannt');
+ok(await verwalte('einheitLoeschen', { id: t1.id }), 200, 'Einheit gelöscht');
+ok(await verwalte('statusLoeschen', { id: pause.id }), 200, 'Unbenutzter Status gelöscht');
+ok(await verwalte('typLoeschen', { id: technik.id }), 200, 'Unbenutzter Typ gelöscht');
+ok(await verwalte('einheitSpeichern', { name: 'Technik A', typId: 1 }), 200, 'Name einer gelöschten Einheit ist wieder frei');
+ok(await verwalte('einstellungSpeichern', { statusDisposition: statusId[1], statusAbschluss: statusId[1] }), 400, 'Unpassender automatischer Status abgelehnt');
+ok(await verwalte('einstellungSpeichern', { statusDisposition: statusId[4], statusAbschluss: statusId[2] }), 200, 'Automatische Status geändert');
+await verwalte('einstellungSpeichern', { statusDisposition: statusId[3], statusAbschluss: statusId[1] });
+const eintraege = (await lageEz()).journal.map((j) => j.text);
+ok(eintraege.includes('Technik A: 1 Einsatzbereit Funk → 7 Pause') && eintraege.includes('Administration: Einheit Technik A gelöscht'), true, 'Änderungen stehen im Klartext im Journal');
+
+// Einsatzmaske
+const maske = await neuerEinsatz({ stichwort: 'Brand', art: arten.Feuerwehr, ort: 'Küche', auftrag: 'Rauch' }, { einheiten: [2, 5] });
+const brand = maske.data.id;
+let stand = await lageEz();
+ok(stand.einheiten.filter((x) => x.einsatz_id === brand).map((x) => x.id).sort(), [2, 5], 'Einheiten direkt beim Eröffnen disponiert');
+ok(stand.einsaetze.find((x) => x.id === brand).angaben, [{ bezeichnung: 'Beschreibung / Einsatzauftrag', wert: 'Rauch' }], 'Freie Felder sind im Einsatz gespeichert');
+const anzahl = stand.einsaetze.length;
+ok((await neuerEinsatz({ stichwort: 'X', art: HILFE }, { einheiten: [1, 2] })).data.fehler, 'Sani 2 ist nicht einsatzbereit', 'Belegte Einheit wird gemeldet');
+ok((await neuerEinsatz({ stichwort: 'X' })).data.fehler, '«Art des Notfalls» fehlt', 'Pflichtfeld wird verlangt');
+ok((await neuerEinsatz({ stichwort: 'X', art: 'quatsch' })).status, 400, 'Unbekannte Art abgelehnt');
+stand = await lageEz();
+ok([stand.einsaetze.length, stand.einheiten.find((x) => x.id === 1).einsatz_id], [anzahl, null], 'Abgelehnte Eingaben hinterlassen nichts');
+const zweiter = (await neuerEinsatz({ stichwort: 'Parallel', art: arten.Security })).data.id;
+await call('ez/journal', { cookie: ez, body: { einsatzId: zweiter, text: 'Nur für den zweiten' } });
+ok((await lageEz()).journal.find((j) => j.text === 'Nur für den zweiten').einsatz_id, zweiter, 'Journaleintrag geht an den gewählten Einsatz');
+
+// Felder im Admin-Bereich
+ok(await verwalte('feldSpeichern', { bezeichnung: 'Zugang', typ: 'auswahl', optionen: 'Nord\n Süd \n', pflicht: 'on', aktiv: 'on' }), 200, 'Eigenes Pflichtfeld angelegt');
+const zugang = (await stamm()).felder.find((f) => f.bezeichnung === 'Zugang');
+ok(zugang.optionen, ['Nord', 'Süd'], 'Auswahlmöglichkeiten übernommen');
+ok((await neuerEinsatz({ stichwort: 'X', art: HILFE })).data.fehler, '«Zugang» fehlt', 'Eigenes Pflichtfeld wird verlangt');
+ok((await neuerEinsatz({ stichwort: 'X', art: HILFE, [zugang.id]: 'West' })).status, 400, 'Wert ausserhalb der Auswahl abgelehnt');
+const mitZugang = (await neuerEinsatz({ stichwort: 'X', art: HILFE, [zugang.id]: 'Süd' })).data.id;
+ok(await verwalte('feldLoeschen', { id: zugang.id }), 200, 'Eigenes Feld gelöscht');
+ok((await lageEz()).einsaetze.find((x) => x.id === mitZugang).angaben, [{ bezeichnung: 'Zugang', wert: 'Süd' }], 'Alte Einsätze behalten gelöschte Felder');
+ok((await neuerEinsatz({ stichwort: 'X', art: HILFE, [zugang.id]: 'Süd' })).status, 409, 'Eingabe in inzwischen gelöschtes Feld geht nicht still verloren');
+ok(await verwalte('feldLoeschen', { id: felder.ort }), 409, 'Standardfeld ist nicht löschbar');
+await verwalte('feldSpeichern', { id: felder.stichwort, bezeichnung: 'Einsatzstichwort' });
+ok((await stamm()).felder.filter((f) => f.schluessel === 'stichwort').map((f) => [f.pflicht, f.aktiv]), [[true, true]], 'Stichwort bleibt immer Pflicht');
+
+// Reihenfolge
+const ids = (await stamm()).status.map((s) => s.id);
+ok(await verwalte('statusOrdnen', { ids: [...ids].reverse() }), 200, 'Status geordnet');
+ok((await lageEz()).status.map((s) => s.id), [...ids].reverse(), 'EZ sieht die neue Reihenfolge');
+ok(await verwalte('statusOrdnen', { ids: ids.slice(1) }), 409, 'Unvollständige Reihenfolge abgelehnt');
+await verwalte('statusOrdnen', { ids });
+
+// Notfallarten, Abschlussarten, Stichwörter
+const verboten = await Promise.all(['artSpeichern', 'abschlussSpeichern', 'stichwortSpeichern'].map((x) => verwalte(x, { name: 'X' }, ez)));
+ok(verboten, [403, 403, 403], 'EZ ändert keine Listen');
+const wasser = { name: 'Wasser', icon: 'waves', farbe: '#0088AA', aktiv: 'on' };
+ok([await verwalte('artSpeichern', { ...wasser, farbe: 'blau' }), await verwalte('artSpeichern', wasser), await verwalte('artSpeichern', wasser)], [400, 200, 409], 'Notfallart angelegt, ungültige Farbe und Doppel abgelehnt');
+const neueArt = (await lageEz()).arten.find((a) => a.name === 'Wasser');
+const imWasser = (await neuerEinsatz({ stichwort: 'Boot gekentert', art: String(neueArt.id) })).data.id;
+ok((await lageEz()).einsaetze.find((x) => x.id === imWasser).art_id, neueArt.id, 'Einsatz mit neuer Notfallart');
+ok(await verwalte('artLoeschen', { id: neueArt.id }), 409, 'Verwendete Notfallart ist nicht löschbar');
+ok(await verwalte('artSpeichern', { ...wasser, id: neueArt.id, aktiv: undefined }), 200, 'Notfallart ausgeblendet');
+ok((await neuerEinsatz({ stichwort: 'X', art: String(neueArt.id) })).status, 400, 'Ausgeblendete Notfallart ist nicht wählbar');
+ok((await lageEz()).arten.some((a) => a.id === neueArt.id), true, 'Frühere Einsätze zeigen ausgeblendete Notfallarten weiterhin');
+const artIds = (await stamm()).arten.map((a) => a.id);
+ok([await verwalte('artOrdnen', { ids: [...artIds].reverse() }), (await lageEz()).arten.map((a) => a.id)], [200, [...artIds].reverse()], 'Notfallarten geordnet');
+ok(await verwalte('abschlussLoeschen', { id: abschluss['Auftrag erledigt'] }), 409, 'Verwendete Abschlussart ist nicht löschbar');
+ok(await verwalte('abschlussSpeichern', { name: 'Übung', aktiv: 'on' }), 200, 'Abschlussart angelegt');
+const liste = (await stamm()).abschlussarten;
+const codes = [];
+for (const a of liste) codes.push(await verwalte('abschlussSpeichern', { id: a.id, name: a.name }));
+ok(codes, [...liste.slice(1).map(() => 200), 409], 'Die letzte sichtbare Abschlussart bleibt');
+const ausgeblendet = (await stamm()).abschlussarten.find((a) => !a.aktiv);
+ok((await call('ez/abschliessen', { cookie: ez, body: { einsatzId: imWasser, abschlussartId: ausgeblendet.id } })).status, 409, 'Ausgeblendete Abschlussart ist nicht wählbar');
+for (const a of liste) await verwalte('abschlussSpeichern', { id: a.id, name: a.name, aktiv: 'on' });
+ok(await verwalte('stichwortSpeichern', { name: 'Kreislaufkollaps', artId: arten['Sanität'], prio: '1' }), 200, 'Stichwort angelegt');
+const kollaps = (await lageEz()).stichwoerter.find((s) => s.name === 'Kreislaufkollaps');
+ok([kollaps.art_id, kollaps.prio], [Number(arten['Sanität']), 1], 'EZ erhält Stichwort mit Art und Priorität');
+ok(await verwalte('stichwortSpeichern', { name: 'Y', prio: '9' }), 400, 'Ungültige Priorität abgelehnt');
+ok(await verwalte('stichwortLoeschen', { id: kollaps.id }), 200, 'Stichwort gelöscht');
+
+// Rollen und Logo
+const gruppe = { rolle: 'ez', gruppeId: '113', gruppeName: 'Testgruppe', cevidbRolle: '' };
+ok([await verwalte('zuordnungSpeichern', gruppe), await verwalte('zuordnungSpeichern', gruppe)], [200, 409], 'Cevi.DB-Gruppe einmal pro Rolle zuordenbar');
+ok(await verwalte('zuordnungSpeichern', { ...gruppe, rolle: 'chef' }), 400, 'Unbekannte Rolle abgelehnt');
+const [zuordnung] = (await stamm()).zuordnungen;
+ok([zuordnung.gruppe_id, await verwalte('zuordnungLoeschen', { id: zuordnung.id })], [113, 200], 'Zuordnung gespeichert und gelöscht');
+const logo = async (variante = 'hell') => { const r = await fetch(`${BASE}/api/logo/${variante}`); return [r.status, r.headers.get('content-type'), r.headers.get('content-security-policy')?.includes('sandbox')]; };
+ok(await logo(), [200, 'image/svg+xml', true], 'Standardlogo ohne Anmeldung sichtbar');
+ok(await verwalte('logoSpeichern', { variante: 'hell', datei: 'data:text/html;base64,PGI+' }), 400, 'Andere Dateitypen als Logo abgelehnt');
+ok(await verwalte('logoSpeichern', { variante: 'hell', datei: `data:image/png;base64,${Buffer.alloc(512001).toString('base64')}` }), 400, 'Zu grosses Logo abgelehnt');
+ok([await verwalte('logoSpeichern', { variante: 'hell', datei: 'data:image/png;base64,iVBORw0KGgo=' }), (await logo())[1]], [200, 'image/png'], 'Logo ersetzt');
+ok((await logo('dunkel'))[1], 'image/svg+xml', 'Dunkles Logo bleibt davon unberührt');
+ok([(await fetch(`${BASE}/api/logo/bunt`)).status, await verwalte('logoLoeschen', { variante: 'bunt' })], [404, 400], 'Unbekannte Logovariante abgelehnt');
+ok([await verwalte('logoLoeschen', { variante: 'hell' }), (await logo())[1]], [200, 'image/svg+xml'], 'Standardlogo wiederhergestellt');
 
 // Auch an der Anwendung vorbei halten die Datenbankrechte
 const db = async (user, pw, sql) => {
@@ -59,3 +211,255 @@ ok(await db('els_ez', 'ez_dev', 'SELECT * FROM medizin.protokoll'), '42501', 'DB
 ok(await db('els_nfz', 'nfz_dev', 'SELECT * FROM einsatz.journal'), '42501', 'DB: NFZ liest kein Journal');
 ok(await db('els_ez', 'ez_dev', "UPDATE einsatz.journal SET text='x'"), '42501', 'DB: Journal nicht änderbar');
 ok(await db('els_nfz', 'nfz_dev', 'DELETE FROM medizin.protokoll'), '42501', 'DB: Protokoll nicht löschbar');
+
+ok(await db('els_admin', 'stamm_dev', 'SELECT * FROM einsatz.notruf'), '42501', 'DB: Administration liest keine Notrufe');
+ok(await db('els_admin', 'stamm_dev', 'SELECT * FROM medizin.patient'), '42501', 'DB: Administration liest keine Patienten');
+ok(await db('els_ez', 'ez_dev', "UPDATE einsatz.einheit SET name='x'"), '42501', 'DB: EZ ändert keine Stammdaten');
+ok(await db('els_ez', 'ez_dev', 'SELECT * FROM einsatz.rollenzuordnung'), '42501', 'DB: EZ liest keine Rollenzuordnung');
+ok(await db('els_leitung', 'leitung_dev', "INSERT INTO einsatz.journal (autor, automatisch, text) VALUES ('x', false, 'x')"), '42501', 'DB: Leitung schreibt kein Journal');
+ok(await db('els_leitung', 'leitung_dev', "UPDATE einsatz.einsatz SET stichwort='x'"), '42501', 'DB: Leitung ändert keine Einsätze');
+ok(await db('els_leitung', 'leitung_dev', 'SELECT * FROM medizin.patient'), '42501', 'DB: Leitung liest keine Patienten');
+ok(await db('els_ez', 'ez_dev', 'SELECT einsatz.daten_loeschen(false)'), '42501', 'DB: EZ kann keine Daten löschen');
+ok(await db('els_leitung', 'leitung_dev', 'SELECT einsatz.daten_loeschen(false)'), '42501', 'DB: Leitung kann keine Daten löschen');
+
+// Leitung: liest dieselbe Lage, sonst nichts
+const lageLeitung = (await call('ez/lage', { cookie: leitung })).data;
+ok([lageLeitung.rolle, (await journalVon(leitung)).length], ['leitung', (await lageEz()).journal.length], 'Leitung liest Lage und Journal');
+const versuche = [];
+for (const aktion of ['einsatzNeu', 'journal', 'status', 'disponieren', 'abschliessen', 'standort', 'patientAnmelden', 'notrufZuordnen'])
+  versuche.push((await call(`ez/${aktion}`, { cookie: leitung, body: { text: 'x', einsatzId: 1 } })).status);
+ok(versuche, versuche.map(() => 403), 'Leitung kann nichts ändern');
+ok([(await call('nfz/uebersicht', { cookie: leitung })).status, (await call('admin/stammdaten', { cookie: leitung })).status], [403, 403], 'Leitung sieht weder Notfallzentrum noch Administration');
+
+// Räume im Notfallzentrum
+const nfzTue = async (aktion, body, cookie = nfz) => { const r = await call(`nfz/${aktion}`, { cookie, body }); return r.status === 200 ? 200 : [r.status, r.data.fehler]; };
+const saal = async () => (await call('nfz/uebersicht', { cookie: nfz })).data;
+const gruende = Object.fromEntries((await saal()).entlassungsgruende.map((g) => [g.name, g.id]));
+const HEIM = gruende['Behandelt / entlassen'];
+const typId = (await stamm()).raumtypen.find((t) => t.name === 'Behandlung').id;
+ok([await verwalte('raumSpeichern', { name: 'Beh 1', typId, plaetze: 1 }), await verwalte('raumSpeichern', { name: 'Beh 2', typId, plaetze: 1 }), await verwalte('raumSpeichern', { name: 'Beh 1', typId, plaetze: 1 }), await verwalte('raumSpeichern', { name: 'X', typId, plaetze: 1 }, nfz)],
+  [200, 200, 409, 403], 'Räume angelegt, Doppel und andere Rollen abgelehnt');
+const [beh1, beh2] = (await saal()).raeume;
+const raum = async (id) => (await saal()).raeume.find((r) => r.id === id).status;
+const kranker = async (id) => (await saal()).patienten.find((x) => x.id === id);
+const rs = Object.fromEntries((await saal()).raumstatus.map((x) => [x.name, x.id]));
+ok([beh1.status, beh1.typ, (await kranker(p)).raum_id], ['Frei', 'Behandlung', null], 'Neuer Raum ist frei, Patient wartet im Wartezimmer');
+ok([await nfzTue('verlegen', { patientId: p, raumId: beh1.id }), await raum(beh1.id), (await kranker(p)).raum_id], [200, 'Belegt', beh1.id], 'Zuordnung belegt den Raum');
+const q2 = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Zweite Person', anliegen: 'Kopfweh' } })).data.id;
+ok(await nfzTue('verlegen', { patientId: q2, raumId: beh1.id }), [409, 'Beh 1 ist nicht frei (Belegt)'], 'Belegter Raum nimmt niemanden auf');
+ok((await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei }))[0], 409, 'Belegter Raum lässt sich nicht von Hand freigeben');
+ok((await nfzTue('raumstatus', { raumId: beh2.id, statusId: rs.Belegt }))[0], 409, 'Leerer Raum lässt sich nicht von Hand belegen');
+ok([await verwalte('raumLoeschen', { id: beh1.id }), await verwalte('raumtypLoeschen', { id: typId, plaetze: 1 }), await verwalte('raumstatusLoeschen', { id: rs.Frei })], [409, 409, 409], 'Belegter Raum, verwendeter Typ und Status sind nicht löschbar');
+ok([await nfzTue('verlegen', { patientId: p, raumId: beh2.id }), await raum(beh1.id), await raum(beh2.id)], [200, 'Desinfizierung', 'Belegt'], 'Verlegen setzt beide Räume');
+ok((await nfzTue('verlegen', { patientId: q2, raumId: beh1.id }))[0], 409, 'Raum in Desinfizierung nimmt niemanden auf');
+ok([await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei }), await raum(beh1.id)], [200, 'Frei'], 'Raum von Hand freigegeben');
+const gleichzeitig = await Promise.all([p, q2].map((id) => nfzTue('verlegen', { patientId: id, raumId: beh1.id })));
+ok(gleichzeitig.filter((x) => x === 200).length, 1, 'Gleichzeitige Zuordnung: nur eine Person erhält den Raum');
+for (const id of [p, q2]) if ((await kranker(id)).raum_id) await nfzTue('verlegen', { patientId: id });
+ok([(await kranker(p)).raum_id, (await kranker(q2)).raum_id, await raum(beh1.id), await raum(beh2.id)], [null, null, 'Desinfizierung', 'Desinfizierung'], 'Zurück ins Wartezimmer gibt den Raum ab');
+ok(await verwalte('raumeinstellungSpeichern', { statusBelegung: rs.Frei, statusVerlassen: rs.Frei }), 400, 'Unpassender automatischer Raumstatus abgelehnt');
+ok(await verwalte('raumeinstellungSpeichern', { statusBelegung: rs.Belegt, statusVerlassen: rs.Frei }), 200, 'Automatischer Raumstatus geändert');
+await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei });
+await nfzTue('verlegen', { patientId: p, raumId: beh1.id });
+await nfzTue('sichtung', { patientId: p, sichtung: 'rot' });
+ok([await nfzTue('entlassen', { grundId: HEIM, patientId: p, text: 'Entlassen nach Hause' }), await raum(beh1.id), (await kranker(p)).raum_id], [200, 'Frei', null], 'Entlassung gibt den Raum ab');
+
+// Raum mit mehreren Plätzen
+const kurz = (await stamm()).raumtypen.find((t) => t.name === 'Kurzbehandlung');
+const kurzRaum = (plaetze, id) => verwalte('raumSpeichern', { id, name: 'Kurz 1', typId: kurz.id, plaetze });
+ok([await kurzRaum(0), await kurzRaum(2), (await saal()).raeume.find((r) => r.name === 'Kurz 1').plaetze], [400, 200, 2], 'Plätze pro Raum einstellbar');
+const k1 = (await saal()).raeume.find((r) => r.name === 'Kurz 1').id;
+const kleine = [];
+for (const name of ['K1', 'K2', 'K3']) kleine.push((await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name, anliegen: 'Pflaster' } })).data.id);
+ok([await nfzTue('verlegen', { patientId: kleine[0], raumId: k1 }), await raum(k1)], [200, 'Frei'], 'Mit freiem Platz bleibt der Raum frei');
+ok([(await nfzTue('raumstatus', { raumId: k1, statusId: rs.Desinfizierung }))[0], await verwalte('raumLoeschen', { id: k1 })], [409, 409], 'Raum mit Patient ist weder sperrbar noch löschbar');
+const andrang = await Promise.all(kleine.slice(1).map((id) => nfzTue('verlegen', { patientId: id, raumId: k1 })));
+ok([andrang.filter((x) => x === 200).length, await raum(k1)], [1, 'Belegt'], 'Letzter Platz geht nur an eine Person, dann ist der Raum belegt');
+ok((await nfzTue('raumstatus', { raumId: k1, statusId: rs.Frei }))[0], 409, 'Voller Raum lässt sich nicht von Hand freigeben');
+ok([await kurzRaum(1, k1), await raum(k1)], [409, 'Belegt'], 'Plätze nicht unter die Anzahl Patienten senkbar');
+ok([await kurzRaum(3, k1), await raum(k1), await kurzRaum(2, k1), await raum(k1)], [200, 'Frei', 200, 'Belegt'], 'Status folgt der geänderten Anzahl Plätze');
+await nfzTue('entlassen', { grundId: HEIM, patientId: kleine[0], text: 'Pflaster' });
+ok(await raum(k1), 'Frei', 'Nach einer Entlassung ist wieder ein Platz frei');
+ok([await nfzTue('raumstatus', { raumId: k1, statusId: rs.Belegt }), (await nfzTue('verlegen', { patientId: q2, raumId: k1 }))[0]], [200, 409], 'Von Hand auf Belegt gesetzt nimmt der Raum niemanden mehr auf');
+for (const id of kleine.slice(1)) await nfzTue('entlassen', { grundId: HEIM, patientId: id, text: 'Pflaster' });
+ok([await raum(k1), await verwalte('raumLoeschen', { id: k1 })], ['Frei', 200], 'Leerer Raum mit mehreren Plätzen ist frei und löschbar');
+
+// Akte wieder öffnen
+ok((await nfzTue('eintrag', { patientId: p, art: 'befund', text: 'x' }))[0], 409, 'Geschlossene Akte nimmt keine Einträge an');
+const scan = async (body) => (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6', ...body } })).data;
+const nochmals = await scan();
+ok([nochmals.name, nochmals.auswahl.map((f) => [f.id, f.entlassungsgrund_id])], ['Anna Muster', [[p, HEIM]]], 'Bekanntes Armband bietet den früheren Fall zur Auswahl an');
+await call('ez/patientAnmelden', { cookie: ez, body: { einsatzId: brand, einschaetzung: 'Wunde nässt' } });
+const [zweite] = (await saal()).angemeldet;
+ok((await nfzTue('wiederoeffnen', { patientId: p }))[0], 400, 'Wieder öffnen verlangt einen Grund');
+ok(await nfzTue('wiederoeffnen', { patientId: p, anliegen: 'Verbandswechsel', anmeldungId: zweite.id }), 200, 'Akte wieder geöffnet');
+ok((await nfzTue('wiederoeffnen', { patientId: p, anliegen: 'x' }))[0], 409, 'Offene Akte lässt sich nicht nochmals öffnen');
+const wieder = await kranker(p);
+ok([wieder.geschlossen, wieder.sichtung, wieder.anliegen, wieder.raum_id, (await saal()).angemeldet.length], [null, 'offen', 'Verbandswechsel', null, 0], 'Neuer Besuch wartet mit neuer Sichtung, Anmeldung ist erledigt');
+await nfzTue('eintrag', { patientId: p, art: 'massnahme', text: 'Verband gewechselt' });
+const verlauf = (await call(`nfz/akte/${p}`, { cookie: nfz })).data.protokoll.map((l) => l.text);
+ok(['Testbefund', 'Behandelt / entlassen: Entlassen nach Hause', 'Fall wieder geöffnet: Verbandswechsel', 'Wunde nässt', 'Verband gewechselt'].map((t) => verlauf.indexOf(t)).every((x, i, l) => x > (l[i - 1] ?? -1)), true, 'Protokoll beider Besuche steht in einer Akte');
+ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).data, { id: p, vorhanden: true }, 'Offener Fall wird nicht doppelt angelegt');
+await nfzTue('verlegen', { patientId: p, raumId: beh1.id });
+ok(await db('els_ez', 'ez_dev', 'SELECT einschaetzung FROM core.anmeldung'), '42501', 'DB: EZ liest keine Einschätzungen');
+ok(await db('els_leitung', 'leitung_dev', 'SELECT * FROM core.anmeldung'), '42501', 'DB: Leitung liest keine Anmeldungen');
+ok(await db('els_admin', 'stamm_dev', 'SELECT * FROM medizin.aufnahme'), '42501', 'DB: Administration liest keine Aufnahmen');
+ok(await db('els_nfz', 'nfz_dev', "UPDATE medizin.raum SET name='x'"), '42501', 'DB: Notfallzentrum ändert nur den Raumstatus');
+
+// Fälle und Armband
+ok((await call('nfz/patientNeu', { cookie: nfz, body: { name: 'X' } })).status, 400, 'Aufnahme verlangt das Armband');
+const ohne = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true } })).data.id;
+ok([(await kranker(ohne)).name, (await nfzTue('armband', { patientId: ohne, uid: '04A1B2C3D4E5F6' }))[0]], ['Unbekannt', 409], 'Ohne Armband geht nur ausdrücklich, Band mit offenem Fall lässt sich nicht nachtragen');
+ok([await nfzTue('armband', { patientId: ohne, uid: '04:11:22:33:44:55:66' }), (await kranker(ohne)).uid, (await kranker(ohne)).name === 'Unbekannt'], [200, '04112233445566', false], 'Armband nachgetragen, Person erkannt');
+ok([await nfzTue('anliegen', { patientId: ohne, anliegen: 'Schwindel' }), (await kranker(ohne)).anlass], [200, 'Schwindel'], 'Grund des Besuchs nachgetragen');
+await nfzTue('entlassen', { grundId: HEIM, patientId: p, text: '' });
+const mehrere = (await scan()).auswahl;
+ok(mehrere.map((f) => [f.id, f.anlass, f.zuletzt]), [[p, (await kranker(p)).anlass, 'Verbandswechsel']], 'Auswahl nennt Anlass und letzten Besuch');
+ok(mehrere[0].anlass !== 'Verbandswechsel', true, 'Anlass bleibt der Grund des ersten Besuchs');
+const doppelt = await Promise.all([scan({ neuerFall: true, anliegen: 'Zecke' }), scan({ neuerFall: true, anliegen: 'Zecke' })]);
+ok([doppelt[0].id === doppelt[1].id, doppelt[0].id !== p], [true, true], 'Neuer Fall trotz früherem, zweimal gesendet ergibt nur einen');
+const p2 = doppelt[0].id;
+ok((await nfzTue('wiederoeffnen', { patientId: p, anliegen: 'x' }))[0], 409, 'Zweiter Fall derselben Person lässt sich nicht gleichzeitig öffnen');
+ok([(await nfzTue('entlassen', { patientId: p2 }))[0], (await nfzTue('entlassen', { patientId: p2, grundId: 9999 }))[0]], [400, 409], 'Entlassung verlangt einen gültigen Grund');
+await nfzTue('entlassen', { patientId: p2, grundId: gruende.Verstorben });
+ok((await scan()).auswahl.map((f) => f.id), [p2, p], 'Auswahl zeigt alle Fälle, neuste zuerst');
+const band = { uid: '04FFFFFFFFFF01' };
+const fremd = (await scan({ ...band, name: 'Gast', anliegen: 'Blase' })).id;
+await nfzTue('entlassen', { grundId: HEIM, patientId: fremd });
+ok((await scan(band)).name, 'Gast', 'Band ohne Personeneintrag wird am früheren Fall erkannt');
+
+// Entlassungsgrund korrigieren und verwalten
+ok([(await nfzTue('grundKorrigieren', { patientId: p2, grundId: HEIM }))[0], (await nfzTue('grundKorrigieren', { patientId: p2, grundId: gruende.Verstorben, begruendung: 'x' }))[0], (await nfzTue('grundKorrigieren', { patientId: ohne, grundId: HEIM, begruendung: 'x' }))[0]], [400, 409, 409], 'Korrektur verlangt Begründung, anderen Grund und geschlossenen Fall');
+ok([await nfzTue('grundKorrigieren', { patientId: p2, grundId: HEIM, begruendung: 'Falsch angetippt' }), (await kranker(p2)).entlassungsgrund_id], [200, HEIM], 'Entlassungsgrund korrigiert');
+ok((await call(`nfz/akte/${p2}`, { cookie: nfz })).data.protokoll.slice(-2).map((l) => l.text), ['Verstorben', 'Grund korrigiert: Verstorben → Behandelt / entlassen (Falsch angetippt)'], 'Protokoll behält den falschen Grund und die Korrektur');
+const gs = (await stamm()).entlassungsgruende;
+ok([gs.length, await verwalte('entlassungsgrundLoeschen', { id: HEIM }), await verwalte('entlassungsgrundSpeichern', { id: HEIM, name: 'x', icon: 'heart' }, nfz)], [10, 409, 403], 'Verwendeter Grund ist nicht löschbar, nur die Administration ändert');
+const weg = gs.find((g) => g.name === 'Verschwunden');
+await verwalte('entlassungsgrundSpeichern', { id: weg.id, name: weg.name, icon: weg.icon });
+ok((await nfzTue('entlassen', { patientId: ohne, grundId: weg.id }))[0], 409, 'Ausgeblendeter Grund ist nicht wählbar');
+ok([await verwalte('entlassungsgrundOrdnen', { ids: gs.map((g) => g.id).reverse() }), (await saal()).entlassungsgruende[0].name], [200, 'Irrtümlich erfasst'], 'Gründe lassen sich ordnen');
+ok([await verwalte('entlassungsgrundLoeschen', { id: weg.id }), (await stamm()).entlassungsgruende.length], [200, 9], 'Unbenutzter Grund gelöscht');
+
+// Unterwegs und Auslastung
+for (let i = 0; i < 2; i++) await call('ez/patientAnmelden', { cookie: ez, body: { einsatzId: brand } });
+const [weg1, weg2] = (await saal()).angemeldet;
+ok([await nfzTue('kommtNicht', { anmeldungId: weg1.id }), (await saal()).angemeldet.map((a) => a.id)], [200, [weg2.id]], '«Kommt nicht» nimmt nur diese Anmeldung weg');
+ok([(await nfzTue('kommtNicht', { anmeldungId: weg1.id }))[0], (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, anmeldungId: weg1.id } })).status], [409, 409], 'Erledigte Anmeldung ist nicht mehr verwendbar');
+ok((await saal()).auslastung, { gelb: 70, rot: 90 }, 'Startwerte der Auslastung');
+ok([await verwalte('auslastungSpeichern', { gelb: 80, rot: 60 }), await verwalte('auslastungSpeichern', { gelb: 50, rot: 101 }), await verwalte('auslastungSpeichern', { gelb: 50, rot: 75 }), (await saal()).auslastung], [400, 400, 200, { gelb: 50, rot: 75 }], 'Schwellwerte einstellbar und geprüft');
+ok(await db('els_nfz', 'nfz_dev', "UPDATE core.anmeldung SET einschaetzung='x'"), '42501', 'DB: Notfallzentrum ändert keine Einschätzung');
+ok(await db('els_nfz', 'nfz_dev', "UPDATE medizin.entlassungsgrund SET name='x'"), '42501', 'DB: Notfallzentrum ändert keine Entlassungsgründe');
+await nfzTue('entlassen', { grundId: HEIM, patientId: ohne });
+const inRaum = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Im Raum' } })).data.id;
+await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei });
+await nfzTue('verlegen', { patientId: inRaum, raumId: beh1.id });
+
+// Vitalwerte mit Feldern aus dem Admin-Bereich
+const messung = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Vera Vital', anliegen: 'Schwindel' } })).data.id;
+const vf = Object.fromEntries((await saal()).vitalfelder.map((f) => [f.name, f.id]));
+ok(Object.keys(vf), ['Blutdruck', 'Atemfrequenz', 'Temperatur', 'Herzfrequenz', 'Sauerstoffsättigung', 'Bemerkung'], 'Startwerte der Vitalwerte');
+const miss = async (werte) => nfzTue('eintrag', { patientId: messung, art: 'vitalwerte', werte });
+const protokollVon = async (id) => (await call(`nfz/akte/${id}`, { cookie: nfz })).data.protokoll;
+ok(await miss({ [vf.Blutdruck]: '120 / 80', [vf.Temperatur]: '37,5', [vf.Herzfrequenz]: '0', [vf.Atemfrequenz]: '', [vf.Bemerkung]: 'liegend' }), 200, 'Vitalwerte erfasst');
+const eintragV = (await protokollVon(messung)).at(-1);
+ok([eintragV.text, eintragV.werte.length], ['Blutdruck 120/80 mmHg · Temperatur 37.5 °C · Herzfrequenz 0 /min · Bemerkung liegend', 4], 'Eintrag nennt nur die gemessenen Werte samt Einheit');
+ok([(await miss({ [vf.Temperatur]: '375' }))[1], (await miss({ [vf.Blutdruck]: '120/' }))[1], (await miss({ [vf.Blutdruck]: '80/120' }))[1], (await miss({ [vf.Herzfrequenz]: 'viel' }))[1]],
+  ['Temperatur: 375 ist nicht möglich (15 bis 45), bitte prüfen', 'Blutdruck: bitte beide Werte erfassen, z.B. 120 / 80', 'Blutdruck: der erste Wert muss der höhere sein', 'Herzfrequenz: «viel» ist keine gültige Zahl'], 'Tippfehler werden erklärt');
+ok([(await miss({}))[0], (await nfzTue('eintrag', { patientId: messung, art: 'system', text: 'x' }))[0], (await nfzTue('eintrag', { patientId: messung, art: 'foto', text: 'x' }))[0]], [400, 400, 400], 'Leere Messung und fremde Arten abgelehnt');
+ok([await verwalte('vitalfeldSpeichern', { name: 'Blutzucker', typ: 'zahl', einheit: 'mmol/l', min: '0', max: '60', aktiv: 'on' }), await verwalte('vitalfeldSpeichern', { name: 'Falsch', typ: 'zahl', min: '9', max: '3', aktiv: 'on' }),
+  await verwalte('vitalfeldSpeichern', { name: 'Falsch', typ: 'bunt', aktiv: 'on' }), await verwalte('vitalfeldSpeichern', { name: 'X', typ: 'text', aktiv: 'on' }, nfz)], [200, 400, 400, 403], 'Nur die Administration legt gültige Felder an');
+await verwalte('vitalfeldSpeichern', { id: vf.Temperatur, name: 'Temperatur', typ: 'zahl', einheit: '°C', min: 15, max: 45 });
+ok([(await saal()).vitalfelder.map((f) => f.name).includes('Temperatur'), (await miss({ [vf.Temperatur]: '37' }))[0]], [false, 409], 'Ausgeblendetes Feld geht nicht still verloren');
+ok([await verwalte('vitalfeldLoeschen', { id: vf.Blutdruck }), (await protokollVon(messung)).at(-1).werte[0]], [200, { name: 'Blutdruck', typ: 'blutdruck', einheit: 'mmHg', wert: '120/80' }], 'Gelöschtes Feld ändert frühere Messungen nicht');
+const vs = (await stamm()).vitalfelder.map((f) => f.id).reverse();
+ok([await verwalte('vitalfeldOrdnen', { ids: vs }), (await stamm()).vitalfelder.map((f) => f.id)], [200, vs], 'Vitalwerte lassen sich ordnen');
+
+// Fotos
+const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64')}`;
+const foto = async (datei, id = messung, cookie = nfz) => call('nfz/foto', { cookie, body: { patientId: id, datei, text: 'Schnitt linker Unterarm' } });
+const standVorher = (await kranker(messung)).letzter_eintrag;
+const bildId = (await foto(JPEG)).data.id;
+const holeBild = async (cookie, id = bildId) => { const r = await fetch(`${BASE}/api/nfz/bild/${id}`, { headers: { cookie: cookie ?? '' } }); return [r.status, r.headers.get('content-type'), r.headers.get('cache-control')]; };
+ok(await holeBild(nfz), [200, 'image/jpeg', 'no-store'], 'Foto gespeichert und nicht zwischengespeichert');
+ok([(await holeBild(ez))[0], (await holeBild(leitung))[0], (await holeBild(admin))[0], (await holeBild())[0], (await foto(JPEG, messung, ez)).status], [403, 403, 403, 401, 403], 'Fotos sieht und erfasst nur das Notfallzentrum');
+ok([(await protokollVon(messung)).at(-1).bild_id, (await kranker(messung)).letzter_eintrag > standVorher], [bildId, true], 'Foto steht im Protokoll, andere Fenster laden den Fall neu');
+ok([(await foto('data:image/png;base64,iVBORw0KGgo=')).status, (await foto('data:image/jpeg;base64,PGh0bWw+')).status, (await foto(`data:image/jpeg;base64,${Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(4_000_000)]).toString('base64')}`)).status], [400, 400, 400], 'Andere und zu grosse Dateien abgelehnt');
+ok([await db('els_ez', 'ez_dev', 'SELECT * FROM medizin.bild'), await db('els_leitung', 'leitung_dev', 'SELECT * FROM medizin.bild'), await db('els_admin', 'stamm_dev', 'SELECT * FROM medizin.bild')], ['42501', '42501', '42501'], 'DB: Andere Rollen lesen keine Fotos');
+ok([await db('els_nfz', 'nfz_dev', "UPDATE medizin.bild SET daten='x'"), await db('els_nfz', 'nfz_dev', 'DELETE FROM medizin.bild')], ['P0001', '42501'], 'DB: Foto lässt sich nicht austauschen oder spurlos löschen');
+ok([(await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: ' ' }))[0], (await nfzTue('fotoEntfernen', { patientId: p, bildId, begruendung: 'x' }))[0]], [400, 409], 'Entfernen verlangt Begründung und den richtigen Fall');
+await nfzTue('entlassen', { patientId: messung, grundId: gruende['Behandelt / entlassen'] });
+ok([(await foto(JPEG)).status, await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'Falscher Patient' }), (await holeBild(nfz))[0], (await protokollVon(messung)).at(-1).text], [409, 200, 404, 'Foto entfernt: Falscher Patient'], 'Entfernen geht auch nach der Entlassung, der Vermerk bleibt');
+ok((await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'x' }))[0], 409, 'Foto lässt sich nur einmal entfernen');
+
+// Journal: Seiten und Administration
+const blatt = async (rest, cookie = ez) => (await call(`ez/journal?${rest}`, { cookie })).data;
+for (let i = 1; i <= 25; i++) await call('ez/journal', { cookie: ez, body: { text: `Meldung ${i}` } });
+const alles = await journalVon(ez), ohneAdmin = await journalVon(ez, '');
+ok([ohneAdmin.length < alles.length, ohneAdmin.some((j) => j.text.startsWith('Administration:')), alles.filter((j) => j.administration).every((j) => j.text.startsWith('Administration:'))], [true, false, true], 'Einträge der Administration erscheinen nur auf Wunsch');
+const s1 = await blatt('anzahl=20'), s2 = await blatt(`anzahl=20&seite=2&bis=${s1.letzter}`);
+ok([s1.eintraege.length, s1.total, s1.eintraege.at(-1).id > s2.eintraege[0].id], [20, ohneAdmin.length, true], 'Journal kommt seitenweise, neuste zuerst');
+await call('ez/journal', { cookie: ez, body: { text: 'Administration: von Hand' } });
+const s2neu = await blatt(`anzahl=20&seite=2&bis=${s1.letzter}`);
+ok([s2neu.eintraege.map((j) => j.id), s2neu.neue], [s2.eintraege.map((j) => j.id), 1], 'Neue Einträge verschieben die Seite nicht, werden aber gemeldet');
+ok((await blatt('anzahl=20')).eintraege[0].text, 'Administration: von Hand', 'Freitext gilt nie als Administration und bleibt sichtbar');
+ok((await blatt(`einsatz=${zweiter}`)).eintraege.every((j) => j.einsatz_id === zweiter), true, 'Journal eines Einsatzes');
+ok([(await call('ez/journal?seite=x', { cookie: ez })).status, (await call('ez/journal', { cookie: nfz })).status, (await call('ez/journal', { cookie: admin })).status], [400, 403, 403], 'Ungültige Seite und andere Rollen abgelehnt');
+
+// Statistik
+const stat = async (tag, cookie = leitung) => (await call(`ez/statistik${tag ? `?tag=${tag}` : ''}`, { cookie })).data;
+const st = await stat(), lageJetzt = await lageEz();
+const zaehle = (l) => l.reduce((x, y) => x + y.anzahl, 0);
+ok([st.zahlen.eroeffnet, st.stunden.reduce((x, y) => x + y), zaehle(st.arten), zaehle(st.prios), st.verlauf.at(-1).anzahl, st.einsaetze.length], Array(6).fill(lageJetzt.einsaetze.length), 'Alle Aufteilungen ergeben die Anzahl Einsätze');
+ok([st.zahlen.offen, st.notrufe.offen, st.stunden.length, st.verlauf.length], [lageJetzt.einsaetze.filter((x) => !x.geschlossen).length, lageJetzt.notrufe.length, 24, 14], 'Laufende Einsätze und offene Notrufe stimmen mit der Lage überein');
+ok(st.zahlen.abgeschlossen, zaehle(st.abschluesse), 'Abschlussarten ergeben die abgeschlossenen Einsätze');
+const saalJetzt = await saal();
+ok([st.notfallzentrum.wartend + st.notfallzentrum.behandlung, st.notfallzentrum.unterwegs, st.notfallzentrum.plaetze], [saalJetzt.patienten.filter((x) => !x.geschlossen).length, saalJetzt.angemeldet.length, saalJetzt.raeume.reduce((x, r) => x + r.plaetze, 0)], 'Zahlen des Notfallzentrums stimmen');
+ok(/Anna|Gast|Handgelenk|Verstorben/.test(JSON.stringify(st)), false, 'Statistik enthält weder Patienten noch Diagnosen');
+// eine Einheit eines eigenen Typs faehrt, danach verschwinden Einheit und Typ
+await verwalte('typSpeichern', { name: 'Drohne', icon: 'heart' });
+await verwalte('einheitSpeichern', { name: 'Drohne 1', typId: (await stamm()).typen.find((t) => t.name === 'Drohne').id });
+const drohne = (await lageEz()).einheiten.find((x) => x.name === 'Drohne 1');
+const flug = (await neuerEinsatz({ stichwort: 'Suche', art: HILFE }, { einheiten: [drohne.id] })).data.id;
+const typZahl = async () => { const t = (await stat()).typen.find((x) => x.name === 'Drohne'); return [t.einsaetze, t.einheiten, t.im_einsatz]; };
+ok(await typZahl(), [1, 1, 1], 'Einsatz zählt beim Einheitstyp');
+await call('ez/abschliessen', { cookie: ez, body: { einsatzId: flug, abschlussartId: (await lageEz()).abschlussarten.find((x) => x.aktiv).id } });
+ok([await verwalte('einheitLoeschen', { id: drohne.id }), await verwalte('typLoeschen', { id: drohne.typ_id ?? (await stamm()).typen.find((t) => t.name === 'Drohne').id }), await typZahl()], [200, 200, [1, 0, 0]], 'Gelöschte Einheit und gelöschter Typ bleiben in der Statistik');
+const gestern = new Date(Date.parse(`${st.tag}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+const alt = await stat(gestern);
+ok([alt.tag, alt.zahlen.eroeffnet, alt.einsaetze.length, alt.notfallzentrum.patienten], [gestern, 0, 0, 0], 'Vortag ist leer');
+ok([(await call('ez/statistik?tag=2027-02-31', { cookie: ez })).status, (await call('ez/statistik?tag=x', { cookie: ez })).status, (await call('ez/statistik', { cookie: nfz })).status, (await call('ez/statistik', { cookie: admin })).status, (await call('ez/statistik')).status], [400, 400, 403, 403, 401], 'Ungültiger Tag und andere Rollen abgelehnt');
+ok(await db('els_nfz', 'nfz_dev', 'SELECT core.notfallzentrum_zahlen(now(), now())'), '42501', 'DB: Nur Einsatzzentrale und Leitung rufen die Zahlen ab');
+
+// Daten löschen
+const code = async (umfang, cookie = admin) => (await call('admin/loeschcode', { cookie, body: { umfang } })).data;
+const loesche = (c, rest, cookie = admin) => call('admin/datenLoeschen', { cookie, body: { codeId: c.id, code: c.code, verstanden: 'on', ...rest } });
+ok([(await call('admin/loeschcode', { cookie: ez, body: { umfang: 'alles' } })).status, (await loesche({ id: 'x', code: 'x' }, {}, ez)).status], [403, 403], 'EZ kann keine Daten löschen');
+const vorher = (await lageEz()).einsaetze.length;
+let c = await code('einsatzdaten');
+ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 10, 2], 'Umfang wird vor dem Löschen angezeigt');
+ok([(await loesche(c, { code: 'FALSCH' })).status, (await loesche(c)).status], [400, 409], 'Falscher Code löscht nichts und verbraucht den Code');
+ok((await loesche(await code('einsatzdaten'), { verstanden: undefined })).status, 400, 'Ohne Bestätigung wird nichts gelöscht');
+const andere = (await call('login', { body: { name: 'Andere Admin', rolle: 'admin' } })).cookie;
+ok((await loesche(await code('einsatzdaten'), {}, andere)).status, 409, 'Code gilt nur für die Person, die ihn angefordert hat');
+ok((await lageEz()).einsaetze.length, vorher, 'Bis hier ist nichts gelöscht');
+const einheitenVorher = (await lageEz()).einheiten.map((x) => x.name);
+c = await code('einsatzdaten');
+ok([(await loesche(c)).status, (await loesche(c)).status], [200, 409], 'Einsatzdaten gelöscht, Code gilt nur einmal');
+let leer = await lageEz();
+ok([leer.einsaetze.length, leer.notrufe.length, leer.journal.map((j) => j.text)], [0, 0, ['Administration: Alle Einsatz- und Patientendaten gelöscht']], 'Übrig bleibt nur der Eintrag über das Löschen');
+ok([leer.einheiten.map((x) => x.name), leer.einheiten.every((x) => x.kategorie !== 'im_einsatz' && !x.einsatz_id)], [einheitenVorher, true], 'Einheiten bleiben und sind frei');
+const nachLoeschen = (await call('nfz/uebersicht', { cookie: nfz })).data;
+ok([nachLoeschen.angemeldet, nachLoeschen.patienten], [[], []], 'Patienten sind gelöscht');
+ok([nachLoeschen.raeume.length > 0, nachLoeschen.raeume.some((r) => r.kategorie === 'belegt')], [true, false], 'Räume bleiben, keiner ist mehr belegt');
+
+ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).status, 200, 'Personenliste zu den Armbändern bleibt');
+ok((await neuerEinsatz({ stichwort: 'Neu', art: HILFE })).data.id, 1, 'Einsatznummern beginnen wieder bei 1');
+await verwalte('zuordnungSpeichern', gruppe);
+await verwalte('statusSpeichern', { nummer: 9, name: 'Eigener Status', farbe: '#123456', kategorie: 'bereit' });
+await verwalte('entlassungsgrundSpeichern', { name: 'Eigener Grund', icon: 'heart', aktiv: 'on' });
+ok((await loesche(await code('alles'))).status, 200, 'Sämtliche Daten gelöscht');
+leer = await lageEz();
+ok([leer.einsaetze.length, leer.einheiten.length, leer.journal.length, (await stamm()).raeume.length], [0, 0, 1, 0], 'Keine Einsätze, Einheiten und Räume mehr');
+ok(await startwerte(), frisch, 'Einstellungen entsprechen einer frischen Installation');
+ok((await stamm()).zuordnungen.length, 1, 'Rollenzuordnung bleibt');
+ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).data, { unbekannt: true }, 'Personenliste ist gelöscht');

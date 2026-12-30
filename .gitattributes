@@ -1,0 +1,2 @@
+# Laeuft im Linux-Container: mit Windows-Zeilenenden wuerde das Skript scheitern
+*.sh text eol=lf
