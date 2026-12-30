@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from './lucide.js';
 
 /** Kopfzeile jeder Seite: Logo aus dem Admin-Bereich, daneben der Titel, rechts der Umschalter fuer die Ansicht. */
-export function Kopf({ titel, children }) {
+export function Kopf({ titel, children, selbstNeuLaden }) {
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const logo = () => setVersion((v) => v + 1);
@@ -13,7 +13,7 @@ export function Kopf({ titel, children }) {
     return () => { removeEventListener('logo', logo); removeEventListener('storage', ansicht); };
   }, []);
   // Nach einem Update liefe ein offenes Fenster sonst unbemerkt mit der alten Oberflaeche weiter.
-  // Kein automatisches Neuladen: angefangene Eingaben gingen verloren.
+  // Kein automatisches Neuladen: angefangene Eingaben gingen verloren. Ausnahme ist das Wallboard, dort gibt es keine.
   const [veraltet, setVeraltet] = useState(false);
   useEffect(() => {
     let start;
@@ -21,7 +21,7 @@ export function Kopf({ titel, children }) {
       try {
         const { version } = await (await fetch('/api/version')).json();
         start ??= version;
-        if (version && version !== start) setVeraltet(true);
+        if (version && version !== start) { if (selbstNeuLaden) location.reload(); else setVeraltet(true); }
       } catch { /* Server nicht erreichbar, das meldet die Seite selbst */ }
     };
     pruefe();

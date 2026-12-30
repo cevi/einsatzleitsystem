@@ -123,3 +123,37 @@ main.nfz { grid-template-columns: 320px 1fr; } main.nfz.mit-akte { grid-template
 .gruende { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; }
 .gruende label { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; min-height: 74px; padding: 8px; border: 1px solid var(--rand-stark); border-radius: 6px; cursor: pointer; }
 .gruende .icon { font-size: 22px; } .gruende input { position: absolute; opacity: 0; } .gruende label:has(:checked) { border-color: var(--akzent); background: var(--gewaehlt); outline: 1px solid var(--akzent); } .gruende label:has(:focus-visible) { outline: 2px solid var(--akzent); }
+/* Journal blaettern */
+.journalleiste { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--linie); } .journalleiste .blaettern { margin-left: auto; }
+.blaettern { display: flex; gap: 6px; align-items: center; margin: 6px 0; } .blaettern button { min-width: 34px; } .blaettern span { font-variant-numeric: tabular-nums; } .neue { display: block; width: 100%; margin: 6px 0; border: 0; }
+/* Statistik: Diagramme */
+.saeulen { margin: 0; padding: 22px 0 0 30px; display: flex; flex-direction: column; min-height: 200px; }
+.plot { position: relative; flex: 1; min-height: 150px; } .linie { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--linie); } .linie:first-child { border-color: var(--rand-stark); }
+.linie span { position: absolute; right: 100%; bottom: -.7em; padding-right: 6px; font-size: 12px; color: var(--leise); font-variant-numeric: tabular-nums; }
+.stangen, .achse { display: flex; } .stangen { position: absolute; inset: 0; } .band { position: relative; flex: 1; display: flex; align-items: flex-end; justify-content: center; } .band:hover { background: color-mix(in srgb, var(--akzent) 10%, transparent); }
+.saeule { width: calc(100% - 2px); max-width: 24px; background: var(--akzent); border-radius: 4px 4px 0 0; } .stangen:has(.betont) .band:not(.betont) .saeule { opacity: .45; }
+.wert { position: absolute; font-weight: 700; padding-bottom: 2px; } .achse { height: 20px; } .achse span { flex: 1 1 0; width: 0; text-align: center; font-size: 12px; color: var(--leise); padding-top: 3px; white-space: nowrap; } .achse .betont { color: var(--text); font-weight: 700; }
+.band:hover::after { content: attr(data-tipp); position: absolute; bottom: 100%; left: 50%; translate: -50%; white-space: nowrap; background: var(--text); color: var(--flaeche); border-radius: 4px; padding: 3px 8px; font-size: 13px; z-index: 2; }
+.balken > div { display: grid; grid-template-columns: minmax(90px, 45%) 1fr 34px; gap: 8px; align-items: center; padding: 3px 0; } .balken .name { overflow-wrap: anywhere; } .balken b { text-align: right; font-variant-numeric: tabular-nums; }
+.spur i { display: block; height: 14px; background: var(--akzent); border-radius: 0 4px 4px 0; }
+.kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; } .kacheln section { margin: 0; } .kennzahl p, .typ p { margin: 2px 0 0; color: var(--leise); } .zahl { font-size: 30px; line-height: 1.15; }
+/* Wallboard */
+.wallboard { min-height: 100vh; display: flex; flex-direction: column; font-size: clamp(14px, 1.15vw, 24px); } .wand { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.wallboard h2 { font-size: .9em; } .wallboard .zahl { font-size: 2.6em; } .wallboard .gross .zahl { font-size: 3.6em; line-height: .9; } .wallboard .kacheln { grid-template-columns: repeat(auto-fit, minmax(11em, 1fr)); }
+.uhr { display: flex; flex-direction: column; justify-content: center; } .uhr b { font-size: 3em; line-height: 1.1; font-variant-numeric: tabular-nums; } .alarm { background: #b3261e; color: #fff; } .alarm h2, .alarm p { color: #fff; }
+.wallboard .auslastung { display: inline-block; } .haupt-teil { flex: 1; display: grid; grid-template-columns: 3fr 2fr; gap: 12px; } .haupt-teil section { display: flex; flex-direction: column; margin: 0; } .haupt-teil .saeulen { flex: 1; }
+.haupt-teil .karte { margin-bottom: 6px; padding: 6px 8px; } .kartenkopf { display: flex; gap: 6px; align-items: center; } .kartenkopf b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.wallboard:fullscreen header, :fullscreen .wallboard header button { display: none; }
+@media (max-width: 900px) { .haupt-teil { grid-template-columns: 1fr; } .wallboard .uhr { grid-column: span 2; } }
+/* Tagesrapport */
+main.blatt { display: block; max-width: 1200px; margin: 0 auto; } .titel { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .titel h2 { font-size: 22px; text-transform: none; color: var(--text); } .titel p { margin: 0; color: var(--leise); }
+.paar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; } .paar.drei { grid-template-columns: repeat(3, 1fr); } .paar section { margin: 0; } .liste { margin-top: 12px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; } th, td { text-align: left; vertical-align: top; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--linie); } th { color: var(--leise); font-size: 12px; } .zahlspalte { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 14px; }
+@media (max-width: 900px) { .paar, .paar.drei { grid-template-columns: 1fr; } }
+@page { size: A4; margin: 12mm; }
+@media print {
+  :root, :root[data-ansicht=dunkel] { color-scheme: light; --grund: #fff; --flaeche: #fff; --text: #1c1e21; --leise: #4a525c; --rand: #ccc; --rand-stark: #999; --linie: #ddd; --akzent: #1d6fd8; --titel: #47564c; }
+  :root .nur-hell { display: revert !important; } :root .nur-dunkel, .kopf-rechts { display: none !important; }
+  * { print-color-adjust: exact; } body { font-size: 11px; } main.blatt { padding: 8px 0; } .rapport section { border: 1px solid var(--rand); padding: 8px; break-inside: avoid; } .rapport .liste { break-inside: auto; } tr { break-inside: avoid; } thead { display: table-header-group; }
+  .rapport .kacheln { grid-template-columns: repeat(7, 1fr); gap: 6px; } .rapport .zahl { font-size: 18px; } .rapport .kacheln h2 { font-size: 9px; } .paar { grid-template-columns: 1fr 1fr; } .paar.drei { grid-template-columns: repeat(3, 1fr); } .saeulen { min-height: 150px; } .plot { min-height: 105px; }
+}

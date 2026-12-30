@@ -25,6 +25,10 @@ Zuerst als Administration unter «Notfallzentrum» die Räume anlegen. Danach la
 ## Leitung
 Die Rolle «Leitung (nur lesen)» sieht Lage, Journal und Karte wie die Einsatzzentrale, kann aber nichts ändern.
 
+## Wallboard und Tagesrapport
+Einsatzzentrale und Leitung öffnen beides oben rechts. Das Wallboard ist für einen Bildschirm an der Wand gedacht und aktualisiert sich selbst; die Anmeldung läuft nach 12 Stunden ab.
+Der Tagesrapport lässt sich für jeden Tag aufrufen und über «Drucken / PDF» weitergeben.
+
 ## Helle und dunkle Ansicht
 Der Knopf mit Mond oder Sonne oben rechts wechselt die Ansicht. Die Wahl gilt pro Browser; ohne Wahl gilt die Einstellung des Geräts. Für jede Ansicht gibt es im Admin-Bereich ein eigenes Logo.
 

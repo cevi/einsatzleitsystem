@@ -5,6 +5,7 @@ import * as einsatz from '../../../lib/einsatz.js';
 import { Fehler, pflicht } from '../../../lib/fehler.js';
 import { ROLLEN } from '../../../lib/konstanten.js';
 import * as medizin from '../../../lib/medizin.js';
+import { statistik } from '../../../lib/statistik.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,8 @@ async function handle(req, ctx) {
 
     if (bereich === 'ez') {
       if (!post && name === 'lage') return Response.json(await einsatz.lage(verlange(req, 'ez', 'leitung').rolle));
+      if (!post && name === 'journal') return Response.json(await einsatz.journalSeite(verlange(req, 'ez', 'leitung').rolle, req.nextUrl.searchParams));
+      if (!post && name === 'statistik') return Response.json(await statistik(verlange(req, 'ez', 'leitung').rolle, req.nextUrl.searchParams.get('tag')));
       const s = verlange(req, 'ez');
       if (post && Object.hasOwn(einsatz.aktionen, name)) return Response.json((await einsatz.aktionen[name](s.name, body)) ?? {});
     }
@@ -74,7 +77,7 @@ async function handle(req, ctx) {
   } catch (error) {
     if (error instanceof Fehler) return Response.json({ fehler: error.message }, { status: error.status });
     // Verletzte Datenbankregeln (z.B. unbekannte Art) sind Eingabefehler; Inhalte nicht loggen
-    if (['23502', '23503', '23505', '23514', '22P02'].includes(error.code)) return Response.json({ fehler: 'Ungültige Eingabe' }, { status: 400 });
+    if (['23502', '23503', '23505', '23514', '22P02', '22003', '22008'].includes(error.code)) return Response.json({ fehler: 'Ungültige Eingabe' }, { status: 400 });
     console.error('API-Fehler', error.code ?? error.name);
     return Response.json({ fehler: 'Interner Fehler' }, { status: 500 });
   }

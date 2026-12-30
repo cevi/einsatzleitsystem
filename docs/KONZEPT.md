@@ -5,6 +5,7 @@
 |---|---|---|---|---|
 | Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nur sehen | nein | nein |
 | Einsatzjournal lesen und schreiben | ja | nur lesen | nein | nein, Änderungen an Stammdaten werden eingetragen |
+| Wallboard und Tagesrapport | ja | ja | nein | nein |
 | Patient anmelden (Einsatznummer, Stichwort, Ersteinschätzung) | ja, Einschätzung danach nicht mehr lesbar | nein | sieht Anmeldung | nein |
 | Patienten und Behandlungsprotokolle | nein | nein | ja | nein |
 | Personendaten zum Armband | nein | nein | ja | nein |
@@ -59,6 +60,17 @@ Verlangt werden eine Bestätigung und ein Sicherheitscode zum Abtippen (5 Minute
 Das Löschen steht danach als erster Eintrag im Journal. Sicherungen der Datenbank sind nicht betroffen und müssen separat gelöscht werden.
 `einsatz.daten_loeschen` enthält die Startwerte: neue Tabellen und Startwerte dort nachführen, der Test vergleicht mit einer frischen Installation.
 
+## Journal
+Die Einsatzzentrale lädt nur die sichtbare Seite (20, 30 oder 50 Einträge). Ab Seite 2 bleibt der Stand fest, neue Einträge werden gemeldet statt die Zeilen zu verschieben.
+Einträge der Administration sind ausgeblendet und lassen sich einblenden. Das Kennzeichen berechnet die Datenbank, von Hand geschriebene Einträge bleiben immer sichtbar.
+
+## Statistik
+Wallboard (`/wallboard`) und Tagesrapport (`/rapport`) zeigen dieselben Zahlen aus `lib/statistik.js`, für Einsatzzentrale und Leitung. Ein Tag dauert von 00:00 bis 24:00 Uhr Schweizer Zeit.
+- Ein Einsatz mit mehreren Einheitstypen zählt bei jedem Typ. Der Typ wird beim Disponieren festgehalten und bleibt nach dem Löschen einer Einheit erhalten.
+- «Bis zur Disposition» ist der Median von der Eröffnung bis zur ersten disponierten Einheit, nicht bis zum Eintreffen am Einsatzort.
+- Aus dem Notfallzentrum kommen nur Anzahlen (`core.notfallzentrum_zahlen`), ohne Namen, Diagnosen und Entlassungsgründe.
+- Stichwort und Ort sind Freitext und erscheinen auf Wallboard und Rapport: dort keine Namen von Betroffenen erfassen.
+
 ## Rollen aus der Cevi.DB
 Wie in conveniat-webpage (`CEVIDB_GROUP_*`) hängt ein Recht an einer Gruppen-ID. Zusätzlich lässt sich eine Zuordnung auf eine Rolle in der Gruppe einschränken.
 Der Login ist noch zu bauen: OAuth gegen `/oauth/authorize` und `/oauth/token`, danach liefert `/oauth/profile` unter `roles` je `group_id`, `group_name`, `role_name` und `role_class` (Header `X-Scopes: with_roles`).
@@ -103,7 +115,7 @@ Login und Karten müssen dann ebenfalls lokal funktionieren. Papierformulare ble
 - Protokoll über Aktenzugriffe auswertbar machen
 
 ## Noch nicht enthalten
-Offline-Karte, PDF-Export, Zusammenarbeit mit externen Rettungsdiensten, strukturierte Vitalwerte.
+Offline-Karte, PDF-Export einzelner Einsätze, Zusammenarbeit mit externen Rettungsdiensten, strukturierte Vitalwerte.
 
 ## Bezug zu THOT
 Begriffe und Abläufe sind an THOT angelehnt, der Code ist neu geschrieben. THOT steht unter GPLv3; übernommener Code würde diese Lizenz mitbringen.

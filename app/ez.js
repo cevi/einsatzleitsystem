@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PRIOS, einsatzId } from '../lib/konstanten.js';
 import { felder, uhr, useDaten } from './daten.js';
+import { Blaettern, Journal } from './journal.js';
 import { Icon } from './lucide.js';
 import { Einsatzmaske } from './maske.js';
 import { useAlarm } from './ton.js';
@@ -12,6 +13,7 @@ export default function EZ({ nurLesen }) {
   const [maske, setMaske] = useState(null); // { notruf } solange die Maske offen ist
   const ton = useAlarm(d?.notrufe, !nurLesen);
   const [anmelden, setAnmelden] = useState(false);
+  const [zuSeite, setZuSeite] = useState(1);
   const kanal = useRef(null);
   const aktuell = useRef(wahl);
   useEffect(() => {
@@ -62,7 +64,8 @@ export default function EZ({ nurLesen }) {
           </div>)}
         </section>
         <section><h2>Laufende Einsätze ({laufend.length})</h2>{laufend.map(karte)}</section>
-        {zu.length > 0 && <section><details><summary>Abgeschlossene Einsätze ({zu.length})</summary>{zu.map(karte)}</details></section>}
+        {zu.length > 0 && <section><details><summary>Abgeschlossene Einsätze ({zu.length})</summary>
+          {zu.slice((zuSeite - 1) * 20, zuSeite * 20).map(karte)}<Blaettern name="Abgeschlossene Einsätze blättern" seite={zuSeite} seiten={Math.ceil(zu.length / 20)} onSeite={setZuSeite} /></details></section>}
       </div>
       <div>
         {e && <section>
@@ -84,9 +87,7 @@ export default function EZ({ nurLesen }) {
         </section>}
         <section><h2>{e ? `Journal ${einsatzId(e.id)}` : 'Journal aller Einsätze'}</h2>
           {!nurLesen && <JournalEingabe d={d} start={wahl} laufend={laufend} tue={tue} />}
-          {d.journal.filter((j) => !e || j.einsatz_id === e.id).reverse().map((j) =>
-            <div key={j.id} className={`log ${j.automatisch ? 'auto' : ''}`}><time>{uhr(j.zeit)}</time>
-              {!e && j.einsatz_id && <button className="eid" onClick={() => waehle(j.einsatz_id)}>{einsatzId(j.einsatz_id)}</button>} {j.text} <small>({j.autor})</small></div>)}
+          <Journal key={wahl ?? 'alle'} einsatz={e?.id} stand={d} waehle={waehle} />
         </section>
       </div>
       <section><h2>Einheiten</h2>
