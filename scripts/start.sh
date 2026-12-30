@@ -38,4 +38,4 @@ SQL
   done
 fi
 
-exec env -u MIGRATION_DATABASE_URL -u PGHOST -u PGPORT -u PGUSER -u PGPASSWORD -u PGDATABASE node_modules/.bin/next start
+exec env -u MIGRATION_DATABASE_URL -u PGHOST -u PGPORT -u PGUSER -u PGPASSWORD -u PGDATABASE node server.js
