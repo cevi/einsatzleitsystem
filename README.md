@@ -23,6 +23,9 @@ Die Icons stammen von [Lucide](https://lucide.dev/icons/) und werden beim Bauen 
 Zuerst als Administration unter «Notfallzentrum» die Räume anlegen. Danach lassen sich Patienten aus dem Wartezimmer einem Raum zuordnen.
 Der Empfang arbeitet auf «Aufnahme und Räume», die Behandlung auf der Seite daneben.
 
+Die Lagerapotheke führt das Notfallzentrum selbst auf der gleichnamigen Seite. Bei der Abgabe steht sie zuoberst, darunter alle zugelassenen Arzneimittel der Schweiz.
+Dieses Verzeichnis holt der Dienst `arzneimittel` von selbst bei Swissmedic (offene Daten, monatlich neu, Prüfung alle 12 Stunden). Er braucht dafür Internet zu `ogd.swissmedic.cloud`; ohne Verbindung gilt der letzte Stand. Von Hand: `docker compose run --rm arzneimittel node scripts/arzneimittel.mjs --einmal`
+
 Fotos lassen sich im Fall oder mit dem Smartphone unter `/foto` erfassen. Das Telefon muss den Server erreichen, `localhost` auf dem PC genügt dafür nicht. Zum Lesen des Armbands braucht es Chrome auf Android und HTTPS.
 Zum Ausprobieren mit einem Android-Gerät am USB-Kabel: `adb reverse tcp:3000 tcp:3000`, danach auf dem Telefon `http://localhost:3000/foto` öffnen.
 

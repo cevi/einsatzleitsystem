@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { EINTRAGSARTEN, PROTOKOLLART } from '../lib/konstanten.js';
+import { EINHEITEN, WEGE } from '../lib/medikament.js';
+import { Mittel, Mittelsuche } from './arzneimittel.js';
 import { Armband } from './armband.js';
 import { FotoErfassen } from './bildwahl.js';
 import { api, felder, uhr } from './daten.js';
@@ -62,6 +64,7 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
     <section className="aktenkopf">
       <div className="einsatzkopf"><h2>{!p.geschlossen && <Sichtungszeichen x={p} d={d} />} {p.name} <small>{patientId(p.id)}</small></h2><button onClick={() => oeffnen(null)}>Schliessen</button></div>
       <p>{[person(p), besuch(p)].filter(Boolean).join(' · ')}</p>
+      <Allergien key={`${p.allergien}`} x={p} schreibe={schreibe} />
       {!p.geschlossen && <div className="aktenort"><Sichtung x={p} d={d} tue={tue} />
         <div className="zeile"><Icon name="door-open" /> <b>{d.raeume.find((r) => r.id === p.raum_id)?.name ?? 'Wartezimmer'}</b> <Ortswahl x={p} d={d} tue={tue} /></div></div>}
     </section>
@@ -79,7 +82,7 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
             <button className="haupt">Fall weiterführen</button></form>
           {anmeldung && <small>Übernimmt die Anmeldung «{anmeldung.stichwort}» der EZ.</small>}
         </section> : <>
-          <section><h2>Neuer Eintrag</h2><Eintrag d={d} schreibe={schreibe} /></section>
+          <section><h2>Neuer Eintrag</h2><Eintrag d={d} x={p} schreibe={schreibe} /></section>
           <section><h2>Foto</h2><FotoErfassen speichern={(body) => schreibe('foto', body)} /></section>
           <section><h2>Besuch</h2>
             <Grund key={p.anliegen} x={p} tue={tue} />
@@ -92,6 +95,7 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
           </section></>}
       </div>
       <div>
+        <Medikamente protokoll={akte.protokoll} />
         <Verlauf protokoll={akte.protokoll} />
         <section><h2>Behandlungsprotokoll</h2>
           {akte.protokoll.map((l) => <div key={l.id} className={`log ${l.art === 'system' ? 'auto' : ''} ${l.art === 'einschaetzung' ? 'einschaetzung' : ''}`}>
@@ -103,7 +107,21 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
   </div>;
 }
 
-function Eintrag({ d, schreibe }) {
+/** Nicht gefragt und keine bekannt sind zweierlei. */
+function Allergiezeichen({ x }) {
+  return x.allergien ? <span className="allergie ja"><Icon name="triangle-alert" /> <b>Allergien:</b> {x.allergien}</span>
+    : x.allergien === '' ? <span className="allergie">Allergien: keine bekannt</span> : <span className="allergie offen"><Icon name="circle-question-mark" /> Allergien: noch nicht erfasst</span>;
+}
+function Allergien({ x, schreibe }) {
+  if (x.geschlossen) return <p><Allergiezeichen x={x} /></p>;
+  const keine = () => (!x.allergien || confirm(`«${x.allergien}» ersetzen durch «keine bekannt»?`)) && schreibe('allergien', { allergien: '' });
+  return <div className="zeile"><Allergiezeichen x={x} />
+    <details className="schlicht"><summary>{x.allergien == null ? 'Erfassen …' : 'Ändern …'}</summary><form onSubmit={(ev) => schreibe('allergien', felder(ev))}>
+      <input name="allergien" className="breit" placeholder="z.B. Penicillin, Bienenstich" aria-label="Allergien" defaultValue={x.allergien ?? ''} maxLength="500" required />
+      <button className="haupt">Speichern</button><button type="button" onClick={keine}>Keine bekannt</button></form></details></div>;
+}
+
+function Eintrag({ d, x, schreibe }) {
   const [art, setArt] = useState(EINTRAGSARTEN[0]);
   const [runde, setRunde] = useState(0); // leert die Felder nach dem Speichern
   const eintragen = async (ev) => {
@@ -111,15 +129,44 @@ function Eintrag({ d, schreibe }) {
     const werte = Object.fromEntries(d.vitalfelder.map((v) => [v.id, v.typ !== 'blutdruck' ? f[`v${v.id}`] : f[`v${v.id}`] || f[`v${v.id}b`] ? `${f[`v${v.id}`]}/${f[`v${v.id}b`]}` : '']));
     if (await schreibe('eintrag', art === 'vitalwerte' ? { art, werte } : { art, text: f.text })) setRunde(runde + 1);
   };
-  return <form className="eintrag" onSubmit={eintragen}>
+  return <div className="eintrag">
     <div className="arten" role="radiogroup" aria-label="Art des Eintrags">{EINTRAGSARTEN.map((k) => <label key={k}><input type="radio" name="art" checked={art === k} onChange={() => setArt(k)} />{PROTOKOLLART[k]}</label>)}</div>
-    {art !== 'vitalwerte' ? <textarea key={`${art}-${runde}`} name="text" rows="4" aria-label="Eintrag" required />
+    {art === 'medikament' ? <Medikament x={x} schreibe={schreibe} /> : <form onSubmit={eintragen}>{art !== 'vitalwerte' ? <textarea key={`${art}-${runde}`} name="text" rows="4" aria-label="Eintrag" required />
       : <div key={`v-${runde}`} className="vitalfelder">{d.vitalfelder.map((v) => v.typ === 'text'
         ? <label key={v.id} className="ganz"><span>{v.name}</span><textarea name={`v${v.id}`} rows="2" /></label>
         : <div key={v.id} className="vitalfeld"><span>{v.name}</span><div>
           <input name={`v${v.id}`} inputMode="decimal" autoComplete="off" size="4" maxLength="6" aria-label={v.typ === 'blutdruck' ? `${v.name} systolisch` : v.name} />
           {v.typ === 'blutdruck' && <> / <input name={`v${v.id}b`} inputMode="decimal" autoComplete="off" size="4" maxLength="6" aria-label={`${v.name} diastolisch`} /></>} <small>{v.einheit}</small></div></div>)}</div>}
-    <button className="haupt">Eintragen</button>{art === 'vitalwerte' && <small>Nur ausfüllen, was gemessen wurde.</small>}</form>;
+    <button className="haupt">Eintragen</button>{art === 'vitalwerte' && <small>Nur ausfüllen, was gemessen wurde.</small>}</form>}</div>;
+}
+
+/** Hilft beim Erfassen, beurteilt aber nichts: weder Dosis noch Wechselwirkungen noch Allergien. */
+function Medikament({ x, schreibe }) {
+  const [mittel, setMittel] = useState(null); // gewaehltes Medikament, «frei» = ohne Verzeichnis
+  const eintragen = async (ev) => {
+    if (await schreibe('eintrag', { art: 'medikament', ...felder(ev), ...(mittel !== 'frei' && (mittel.lager ? { lagerId: mittel.id } : { arzneimittelId: mittel.id })) })) setMittel(null);
+  };
+  return <div className="medikament">
+    <Allergiezeichen x={x} />
+    {!mittel ? <><Mittelsuche waehle={setMittel} autoFocus /><button type="button" onClick={() => setMittel('frei')}>Als freien Text erfassen …</button></>
+      : <form onSubmit={eintragen}>
+        {mittel === 'frei' ? <textarea name="text" rows="3" placeholder="Name, Stärke, Menge und Verabreichung" aria-label="Medikament als Text" autoFocus required /> : <>
+          <div className="gewaehlt"><Mittel m={mittel} />{!/\d/.test(`${mittel.name}${mittel.staerke ?? ''}`) && <p className="hinweis">Die Stärke steht nicht im Namen. Bitte auf der Packung prüfen und bei Bedarf unter «Bemerkung» festhalten.</p>}</div>
+          <label className="feldchen"><span>Menge</span><input name="menge" inputMode="decimal" autoComplete="off" size="5" maxLength="9" autoFocus required /></label>
+          <label className="feldchen"><span>Einheit</span><select name="einheit" defaultValue="" required><option value="" disabled>wählen …</option>{EINHEITEN.map(([k, mehr]) => <option key={k} value={k}>{mehr}</option>)}</select></label>
+          <label className="feldchen"><span>Verabreichung</span><select name="weg" defaultValue="" required><option value="" disabled>wählen …</option>{WEGE.map((w) => <option key={w}>{w}</option>)}</select></label>
+          <label className="feldchen ganz"><span>Bemerkung (freiwillig)</span><input name="text" autoComplete="off" /></label></>}
+        <button className="haupt">Eintragen</button><button type="button" onClick={() => setMittel(null)}>Andere Wahl</button></form>}
+  </div>;
+}
+
+/** Was schon gegeben wurde, neuste zuerst, damit nichts versehentlich doppelt gegeben wird. */
+function Medikamente({ protokoll }) {
+  const gaben = protokoll.filter((l) => l.art === 'medikament').reverse();
+  if (!gaben.length) return null;
+  return <section className="liste"><h2>Medikamente</h2><table><thead><tr><th>Zeit</th><th>Medikament</th><th>Menge</th><th>Verabreichung</th></tr></thead>
+    <tbody>{gaben.map((l) => <tr key={l.id}><td className="ohne-umbruch">{uhr(l.zeit).slice(0, -3)}</td>{l.medikament
+      ? <><td>{l.medikament.name}<small className="wirkstoff">{l.medikament.wirkstoff}</small></td><td>{l.medikament.gabe}</td><td>{l.medikament.weg}</td></> : <td colSpan="3">{l.text}</td>}</tr>)}</tbody></table></section>;
 }
 
 /** Alle Messungen nebeneinander, neuste zuerst. Text steht nur im Protokoll. */

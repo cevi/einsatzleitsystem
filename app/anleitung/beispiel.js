@@ -2,6 +2,8 @@ import { liesBand } from '../../lib/band.js';
 import { Fehler } from '../../lib/fehler.js';
 import { liesFormular } from '../../lib/formular.js';
 import { einsatzId } from '../../lib/konstanten.js';
+import { liesGabe, normal, suchwoerter } from '../../lib/medikament.js';
+import ARZNEIMITTEL from './arzneimittel.json' with { type: 'json' };
 import START from './stammdaten.json' with { type: 'json' };
 
 /**
@@ -10,7 +12,7 @@ import START from './stammdaten.json' with { type: 'json' };
  */
 export function beispielserver(rolle, name) {
   const s = structuredClone(START);
-  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], bilder: {}, zuordnungen: [], eigeneLogos: [],
+  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], bilder: {}, zuordnungen: [], eigeneLogos: [], lager: [],
     personen: [{ uid: '04A1B2C3D4E5F6', name: 'Anna Muster', geburtsdatum: '2012-04-03T00:00:00.000Z', hof: 'Testhof Nord' }, { uid: '04112233445566', name: 'Beat Beispiel', geburtsdatum: '2004-11-20T00:00:00.000Z', hof: 'Testhof Süd' }] });
   for (const [n, typ] of [['Sani 1', 1], ['Sani 2', 1], ['Security 1', 2], ['Security 2', 2], ['Feuerwehr 1', 3]]) s.einheiten.push({ id: s.einheiten.length + 1, name: n, typ_id: typ, status_id: s.einstellung.status_abschluss, einsatz_id: null });
   let vor = 0; // Minuten in der Vergangenheit, nur waehrend die Ausgangslage entsteht
@@ -18,7 +20,7 @@ export function beispielserver(rolle, name) {
   const neu = (liste, werte) => { const x = { id: Math.max(0, ...liste.map((y) => y.id)) + 1, ...werte }; liste.push(x); return x; };
   const von = (liste, id) => { const x = liste.find((y) => y.id === Number(id)); if (!x) throw new Fehler(404, 'Nicht gefunden'); return x; };
   const journal = (einsatz_id, text, automatisch = true) => neu(s.journal, { zeit: jetzt(), autor: name, einsatz_id, text, automatisch });
-  const protokoll = (patient_id, art, text, rest) => neu(s.protokoll, { patient_id, zeit: jetzt(), autor: name, art, text, werte: null, bild_id: null, entfernt: null, ...rest });
+  const protokoll = (patient_id, art, text, rest) => neu(s.protokoll, { patient_id, zeit: jetzt(), autor: name, art, text, werte: null, medikament: null, bild_id: null, entfernt: null, ...rest });
   const status = (u) => von(s.status, u.status_id);
 
   const disponiere = (einsatz, id) => {
@@ -42,6 +44,12 @@ export function beispielserver(rolle, name) {
     protokoll(p.id, 'system', text);
     if (anmeldung?.einschaetzung) protokoll(p.id, 'einschaetzung', anmeldung.einschaetzung);
   };
+  const allergienUebernehmen = (p, faelle) => {
+    const frueher = faelle.find((f) => f.id !== p.id && f.allergien)?.allergien;
+    if (frueher) { p.allergien = frueher; protokoll(p.id, 'system', `Allergien aus früherem Fall übernommen: ${frueher}`); }
+  };
+  const mittel = (b) => (b.lagerId ? von(s.lager, b.lagerId) : ARZNEIMITTEL.liste.find((a) => a.id === b.arzneimittelId));
+  const lagerliste = () => s.lager.toSorted((a, b) => a.name.localeCompare(b.name));
   const fall = (p) => ({ ...p, anlass: s.besuche.find((b) => b.patient_id === p.id && b.anliegen)?.anliegen ?? p.anliegen, letzter_eintrag: s.protokoll.findLast((l) => l.patient_id === p.id)?.id });
   const speichere = (liste, b, werte) => (b.id ? Object.assign(von(s[liste], b.id), werte) : neu(s[liste], { position: s[liste].length + 1, ...werte }));
   const ordne = (liste) => ({ ids }) => { s[liste] = ids.map((id) => von(s[liste], id)); };
@@ -58,6 +66,13 @@ export function beispielserver(rolle, name) {
     'nfz/uebersicht': () => ({ jetzt: jetzt(), angemeldet: s.anmeldungen.filter((a) => !a.erledigt), patienten: s.patienten.map(fall), raumstatus: s.raumstatus, entlassungsgruende: s.entlassungsgruende,
       vitalfelder: s.vitalfelder.filter((v) => v.aktiv), auslastung: { gelb: s.raumeinstellung.auslastung_gelb, rot: s.raumeinstellung.auslastung_rot }, sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung,
       raeume: s.raeume.map((r) => { const t = von(s.raumtypen, r.typ_id), x = von(s.raumstatus, r.status_id); return { ...r, typ: t.name, icon: t.icon, status: x.name, farbe: x.farbe, kategorie: x.kategorie }; }) }),
+    'nfz/lagerapotheke': () => ({ lager: lagerliste(), verzeichnis: { stand: ARZNEIMITTEL.stand, geprueft: jetzt(), fehler: null, anzahl: ARZNEIMITTEL.liste.length } }),
+    'nfz/arzneimittel': (p) => {
+      const woerter = suchwoerter(p.get('suche')), passt = (text) => woerter.every((w) => text.includes(w));
+      const lager = lagerliste().sort((a, b) => b.vorraetig - a.vorraetig).filter((l) => passt(`${ARZNEIMITTEL.liste.find((a) => a.id === l.arzneimittel_id)?.suche ?? ''} ${normal(`${l.name} ${l.wirkstoff} ${l.staerke}`)}`));
+      const verzeichnis = woerter.join('').length < 2 ? [] : ARZNEIMITTEL.liste.filter((a) => passt(a.suche) && !s.lager.some((l) => l.arzneimittel_id === a.id)).map(({ suche, ...a }) => a);
+      return { lager, verzeichnis, total: verzeichnis.length };
+    },
     'admin/stammdaten': () => s,
   };
 
@@ -101,14 +116,16 @@ export function beispielserver(rolle, name) {
       if (faelle.length && !b.neuerFall) return { name: person.name, auswahl: faelle.map((f) => ({ ...f, zuletzt: f.anliegen })) };
       if (uid && !person && !b.name?.trim()) return { unbekannt: true };
       const p = neu(s.patienten, { uid, name: person?.name ?? (b.name?.trim() || 'Unbekannt'), geburtsdatum: person?.geburtsdatum ?? null, hof: person?.hof ?? null, anliegen,
-        sichtung: null, raum_id: null, seit: jetzt(), eroeffnet: jetzt(), geschlossen: null, entlassungsgrund_id: null });
+        sichtung: null, allergien: null, raum_id: null, seit: jetzt(), eroeffnet: jetzt(), geschlossen: null, entlassungsgrund_id: null });
       aufnehmen(p, anmeldung, `${anmeldung ? 'Aufnahme aus Anmeldung der EZ' : 'Aufnahme zu Fuss'}${uid ? '' : ', ohne Armband'}`, anliegen);
+      allergienUebernehmen(p, faelle);
       return { id: p.id };
     },
     'nfz/armband': (b) => {
       const { uid } = liesBand(b.uid), p = von(s.patienten, b.patientId), person = s.personen.find((x) => x.uid === uid), bisher = p.name;
       Object.assign(p, person ?? { uid });
       protokoll(p.id, 'system', `Armband nachgetragen${p.name !== bisher ? `, bisher erfasst als ${bisher}` : ''}`);
+      if (!p.allergien) allergienUebernehmen(p, s.patienten.filter((x) => x.uid === uid).reverse());
     },
     'nfz/anliegen': (b) => {
       const p = von(s.patienten, b.patientId);
@@ -123,7 +140,20 @@ export function beispielserver(rolle, name) {
     },
     'nfz/verlegen': (b) => { const p = von(s.patienten, b.patientId); protokoll(p.id, 'system', raumwechsel(p, b.raumId)); },
     'nfz/raumstatus': (b) => { von(s.raeume, b.raumId).status_id = Number(b.statusId); },
+    'nfz/allergien': (b) => {
+      const p = von(s.patienten, b.patientId), neu = b.allergien.trim(), name = (a) => (a == null ? 'noch nicht erfasst' : a || 'keine bekannt');
+      protokoll(p.id, 'system', p.allergien === neu ? `Allergien bestätigt: ${name(neu)}` : `Allergien: ${name(p.allergien)} → ${name(neu)}`);
+      p.allergien = neu;
+    },
+    'nfz/lagerNeu': (b) => {
+      const m = b.arzneimittelId ? mittel(b) : { name: b.name, wirkstoff: b.wirkstoff ?? '', betaeubungsmittel: Boolean(b.betaeubungsmittel) };
+      if (s.lager.some((l) => (m.id ? l.arzneimittel_id === m.id : l.name === m.name))) throw new Fehler(409, `«${m.name}» ist schon in der Lagerapotheke`);
+      return { id: neu(s.lager, { arzneimittel_id: m.id ?? null, name: m.name, wirkstoff: m.wirkstoff, staerke: b.staerke ?? '', bemerkung: '', betaeubungsmittel: m.betaeubungsmittel, vorraetig: true, geaendert: jetzt(), geaendert_von: name, zugelassen: true }).id };
+    },
+    'nfz/lagerSpeichern': (b) => { Object.assign(von(s.lager, b.id), { staerke: b.staerke ?? '', bemerkung: b.bemerkung ?? '', vorraetig: Boolean(b.vorraetig), geaendert: jetzt() }); },
+    'nfz/lagerEntfernen': (b) => { s.lager.splice(s.lager.indexOf(von(s.lager, b.id)), 1); },
     'nfz/eintrag': (b) => {
+      if (b.lagerId || b.arzneimittelId) { const { text, medikament } = liesGabe(mittel(b), b); return void protokoll(b.patientId, b.art, text, { medikament }); }
       if (b.art !== 'vitalwerte') return void protokoll(b.patientId, b.art, b.text);
       const werte = s.vitalfelder.filter((f) => b.werte[f.id]?.trim()).map(({ id, name: n, typ, einheit }) => ({ name: n, typ, einheit, wert: b.werte[id].trim().replace(',', '.') }));
       protokoll(b.patientId, b.art, werte.map((w) => `${w.name} ${w.wert} ${w.einheit}`.trim()).join(' · '), { werte });

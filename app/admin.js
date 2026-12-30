@@ -358,7 +358,7 @@ function Darstellung({ d, tue }) {
 
 const UMFANG = {
   einsatzdaten: ['Einsatz- und Patientendaten', 'Einsätze, Notrufe, Journal, Patienten, Behandlungsprotokolle und Fotos. Einheiten, Einstellungen und die Personenliste zu den Armbändern bleiben.'],
-  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten, Abschlussarten, Sichtungsstufen, Vitalwerte und Entlassungsgründe gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
+  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume, eigenen Logos und die Lagerapotheke. Typen, Status, Einsatzmaske, Stichwörter, Arten, Abschlussarten, Sichtungsstufen, Vitalwerte und Entlassungsgründe gehen auf die Startwerte zurück. Rollenzuordnung und Arzneimittelverzeichnis bleiben.'],
 };
 const BESTAND = { einsaetze: 'Einsätze', notrufe: 'Notrufe', journal: 'Journaleinträge', patienten: 'Patienten' };
 

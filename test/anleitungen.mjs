@@ -1,8 +1,10 @@
 // Gegen einen laufenden Server mit frischer Datenbank samt Testdaten: npm run test:anleitungen
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import ARZNEIMITTEL from '../app/anleitung/arzneimittel.json' with { type: 'json' };
 import { beispielserver } from '../app/anleitung/beispiel.js';
 import { ANLEITUNGEN, AUSGANGSLAGE, FILME, THEMEN } from '../lib/anleitungen.js';
+import { speichere } from '../lib/arzneimittel.js';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 async function call(pfad, { cookie, body, token } = {}) {
@@ -23,6 +25,7 @@ ok(THEMEN.filter((t) => !t.titel || !t.text || !t.schritte.length || t.schritte.
 ok([new Set(THEMEN.map((t) => t.pfad)).size, ANLEITUNGEN.length], [THEMEN.length, 5], 'Jedes Thema kommt einmal vor');
 ok(FILME.filter((t) => !t.schritte.some((s) => s.tu)).map((t) => t.pfad), [], 'Jeder Film hat eine Handlung');
 
+await speichere(ARZNEIMITTEL, { mindestens: 1 }); // dasselbe kleine Verzeichnis wie in den Filmen
 const cookies = {};
 for (const rolle of ['ez', 'nfz', 'admin']) cookies[rolle] = (await call('login', { body: { name: 'Test', rolle } })).cookie;
 const beispiel = beispielserver('ez', 'Test');
@@ -42,12 +45,16 @@ const befehle = [...[...AUSGANGSLAGE, ...FILME.flatMap((t) => t.film.vorher ?? [
   ['nfz/patientNeu', { ohneBand: true, name: 'Dora', anliegen: 'Kopfweh' }], ['nfz/armband', { patientId: 5, uid: '04C0A100000009' }], ['nfz/anliegen', { patientId: 5, anliegen: 'Fieber' }],
   ['nfz/sichtung', { patientId: 5, sichtung: 1 }], ['nfz/sichtung', { patientId: 5, sichtung: 1 }], ['nfz/verlegen', { patientId: 5, raumId: 3 }], ['nfz/verlegen', { patientId: 2, raumId: 3 }], ['nfz/raumstatus', { raumId: 1, statusId: 1 }],
   ['nfz/eintrag', { patientId: 5, art: 'befund', text: 'Befund' }], ['nfz/eintrag', { patientId: 5, art: 'vitalwerte', werte: { 1: '110/70', 3: '38,4', 4: '96' } }],
-  ['nfz/entlassen', { patientId: 5, grundId: 2, text: 'Kontrolle' }], ['nfz/grundKorrigieren', { patientId: 5, grundId: 1, begruendung: 'Vertippt' }],
+  ['nfz/allergien', { patientId: 5, allergien: 'Penicillin' }], ['nfz/allergien', { patientId: 5, allergien: 'Penicillin' }], ['nfz/allergien', { patientId: 3, allergien: '' }],
+  ['nfz/lagerNeu', { arzneimittelId: '58941-1' }], ['nfz/lagerNeu', { name: 'Traubenzucker', wirkstoff: '', staerke: '5 g' }], ['nfz/lagerNeu', { arzneimittelId: '58941-1' }], ['nfz/lagerSpeichern', { id: 6, staerke: '10 mg', bemerkung: 'Schrank 2', vorraetig: 'on' }], ['nfz/lagerSpeichern', { id: 2, staerke: '', bemerkung: '' }],
+  ['nfz/eintrag', { patientId: 5, art: 'medikament', lagerId: 6, menge: '1', einheit: 'Tablette', weg: 'oral', text: 'nach dem Essen' }], ['nfz/eintrag', { patientId: 5, art: 'medikament', arzneimittelId: '53571-1', menge: '2,5', einheit: 'ml', weg: 'intravenös', text: '' }],
+  ['nfz/eintrag', { patientId: 5, art: 'medikament', lagerId: 6, menge: 'x', einheit: 'Tablette', weg: 'oral' }], ['nfz/eintrag', { patientId: 5, art: 'medikament', text: 'Tee' }], ['nfz/lagerEntfernen', { id: 7 }],
+  ['nfz/entlassen', { patientId: 5, grundId: 2, text: 'Kontrolle' }], ['nfz/grundKorrigieren', { patientId: 5, grundId: 1, begruendung: 'Vertippt' }], ['nfz/patientNeu', { uid: '04C0A100000009', neuerFall: true, anliegen: 'Husten' }],
   ['admin/stichwortSpeichern', { name: 'Vermisst', artId: 2, prio: 1 }], ['admin/sichtungsstufeSpeichern', { id: 4, name: 'Normal', farbe: '#112233', wartezeit: '60', reevaluation: '', beschreibung: 'x' }], ['admin/wartezeitWarnungSpeichern', { prozent: '70' }], ['admin/feldOrdnen', { ids: [1, 4, 2, 3, 5, 6, 7] }], ['admin/raumSpeichern', { name: 'Liegezelt', typId: 4, plaetze: 4 }],
 ];
 // Zeiten, Verfasser und Listenreihenfolge duerfen abweichen, sonst nichts, was die Filme zeigen
 const gleich = (wert) => (Array.isArray(wert) ? wert.map(gleich).sort((a, b) => (a?.id ?? 0) - (b?.id ?? 0))
-  : wert && typeof wert === 'object' ? Object.fromEntries(Object.entries(wert).filter(([k, v]) => v !== null && !['jetzt', 'zeit', 'autor', 'eingang', 'eroeffnet', 'seit', 'entlassen', 'zuletzt'].includes(k)).map(([k, v]) => [k, k === 'geschlossen' ? Boolean(v) : gleich(v)]).sort(([a], [b]) => a.localeCompare(b))) : wert);
+  : wert && typeof wert === 'object' ? Object.fromEntries(Object.entries(wert).filter(([k, v]) => v !== null && !['jetzt', 'zeit', 'geprueft', 'geaendert', 'geaendert_von', 'autor', 'eingang', 'eroeffnet', 'seit', 'entlassen', 'zuletzt'].includes(k)).map(([k, v]) => [k, k === 'geschlossen' ? Boolean(v) : gleich(v)]).sort(([a], [b]) => a.localeCompare(b))) : wert);
 // Felder, die nur das Beispiel kennt, sieht die Oberflaeche nie
 const ohneMehr = (film, echt) => (Array.isArray(film) && Array.isArray(echt) ? film.map((f, i) => ohneMehr(f, echt.find((e) => e?.id && e.id === f?.id) ?? echt[i]))
   : film && echt && typeof film === 'object' && typeof echt === 'object' ? Object.fromEntries(Object.entries(film).filter(([k]) => k in echt).map(([k, v]) => [k, ohneMehr(v, echt[k])])) : film);
@@ -61,6 +68,8 @@ for (const [pfad, body] of befehle) await vergleiche(pfad, body);
 await vergleiche('ez/lage', undefined, ({ notrufe, einsaetze, einheiten, status, formular, arten, abschlussarten, stichwoerter }) => ({ notrufe, einsaetze, einheiten, status, formular: formular.map((f) => f.name), arten, abschlussarten, stichwoerter }));
 await vergleiche('ez/journal?anzahl=100', undefined, ({ eintraege }) => eintraege.map((j) => [j.einsatz_id, j.text, j.automatisch]).slice(0, 20));
 await vergleiche('nfz/uebersicht');
-for (const id of [1, 2, 3, 4, 5]) await vergleiche(`nfz/akte/${id}`);
+await vergleiche('nfz/lagerapotheke');
+for (const suche of ['', 'x', 'paracetamol', 'cetirizine', 'Epinephrin', 'ibuprofen 400', '0,9', '100%']) await vergleiche(`nfz/arzneimittel?suche=${encodeURIComponent(suche)}`);
+for (const id of [1, 2, 3, 4, 5, 6]) await vergleiche(`nfz/akte/${id}`);
 if (abweichungen.length) console.log(abweichungen.join('\n\n'));
 ok(abweichungen.length, 0, 'Der Beispiel-Server der Filme antwortet wie der echte Server');
