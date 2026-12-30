@@ -97,8 +97,10 @@ Der Login ist noch zu bauen: OAuth gegen `/oauth/authorize` und `/oauth/token`, 
 ## Karte
 Eigenes Fenster (/karte, nur EZ), Auswahl wird mit dem Hauptfenster abgeglichen. Übernommen aus conveniat-webpage: Kartenstil (MIT), MapLibre, swisstopo-Kacheln und Datenformat der Lagerobjekte.
 Die React-Komponenten sind nicht übernommen, sie hängen an tRPC, Tailwind und der App.
-- Lagerobjekte: Export der Collection camp-map-annotations, dann `node scripts/lagerobjekte.mjs export.json` und neu bauen.
-- Ohne Internet fehlt der Kartenhintergrund: Für den Server vor Ort müssen Kacheln und Schriften lokal liegen (noch nicht gebaut).
+- **Lagerplan:** kommt als WMTS von conveniat-webpage (`https://conveniat27.ch/api/map/wmts`, Ebene `ch.conveniat27.lagerplatz`). Den Browser der Einsatzzentrale verbindet das direkt mit conveniat27.ch, Einsatzdaten gehen nicht mit. Die Beschreibung des Dienstes wird alle 5 Minuten neu gelesen, geänderte Pläne erscheinen von selbst.
+- **Umrechnung:** Der Dienst liefert nur LV95 (EPSG:2056), MapLibre zeichnet nur Web Mercator. `lib/wmts.js` rechnet mit proj4 um, `app/karte/lagerplan.js` setzt die Kacheln zusammen. Böte der Dienst zusätzlich EPSG:3857 an, entfiele beides.
+- **Ausfall:** Fehlt der Dienst beim Öffnen, steht ein Hinweis in der Kopfzeile und die Karte zeigt die eigene Kopie der Lagerobjekte, falls eine da ist: Export der Collection camp-map-annotations, dann `node scripts/lagerobjekte.mjs export.json` und neu bauen.
+- Ohne Internet fehlt der Kartenhintergrund: Für den Server vor Ort müssen Kacheln, Schriften und Lagerplan lokal liegen (noch nicht gebaut).
 - Einheiten haben keine eigene Position, sie erscheinen beim Einsatz.
 
 ## Armband

@@ -1,5 +1,6 @@
 // Gegen einen laufenden Server mit frischer Datenbank: npm test
 import assert from 'node:assert/strict';
+import { nachLV95, plane } from '../lib/wmts.js';
 import pg from 'pg';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
@@ -390,6 +391,20 @@ ok([(await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: ' 
 await nfzTue('entlassen', { patientId: messung, grundId: gruende['Behandelt / entlassen'] });
 ok([(await foto(JPEG)).status, await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'Falscher Patient' }), (await holeBild(nfz))[0], (await protokollVon(messung)).at(-1).text], [409, 200, 404, 'Foto entfernt: Falscher Patient'], 'Entfernen geht auch nach der Entlassung, der Vermerk bleibt');
 ok((await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'x' }))[0], 409, 'Foto lässt sich nur einmal entfernen');
+
+// Lagerplan (WMTS in LV95): Umrechnung gegen den Dienst REFRAME von swisstopo
+const [ost, nord] = nachLV95([8.301211, 46.502822]);
+ok(Math.hypot(ost - 2666210.936, nord - 1150531.392) < 1.5, true, 'Lagerplatz liegt in LV95 am richtigen Ort');
+const stufe = (id, spalteVon, spalteBis, zeileVon, zeileBis) => ({ id: String(id), meter: id, links: 2420000, oben: 1350000, pixel: 256, grenzen: { spalteVon, spalteBis, zeileVon, zeileBis } });
+const stufen = [stufe(10, 95, 96, 77, 78), stufe(1, 953, 969, 771, 787), stufe(0.5, 1907, 1939, 1543, 1575)];
+const kachelZu = (z, lng, lat) => { const b = (lat * Math.PI) / 180; return [2 ** z * (lng + 180) / 360, 2 ** z * (1 - Math.asinh(Math.tan(b)) / Math.PI) / 2]; };
+const abweichung = (z, punkt) => {
+  const [fx, fy] = kachelZu(z, ...punkt), plan = plane({ z, x: Math.floor(fx), y: Math.floor(fy) }, stufen), [e, n] = nachLV95(punkt), { meter } = plan.stufe;
+  const px = (e - 2420000) / meter - plan.spalteVon * 256, py = (1350000 - n) / meter - plan.zeileVon * 256, [a, b, c, d, tx, ty] = plan.matrix;
+  return [plan.stufe.id, Math.hypot(a * px + c * py + tx - (fx % 1) * 512, b * px + d * py + ty - (fy % 1) * 512) < 1];
+};
+ok([abweichung(17, [8.301211, 46.502822]), abweichung(18, [8.3055, 46.4990]), abweichung(13, [8.29, 46.51])], [['1', true], ['0.5', true], ['10', true]], 'Kacheln des Lagerplans landen auf den Pixel genau');
+ok(plane({ z: 17, x: 0, y: 0 }, stufen).kacheln, [], 'Ausserhalb des Lagerplatzes wird nichts geladen');
 
 // Journal: Seiten und Administration
 const blatt = async (rest, cookie = ez) => (await call(`ez/journal?${rest}`, { cookie })).data;
