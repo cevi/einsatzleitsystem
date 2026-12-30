@@ -25,6 +25,7 @@ const MENUE = [
     ['raumtypen', 'Raumtypen', 'shapes', Raumtypen],
     ['raumstatus', 'Raumstatus', 'list-ordered', Raumstatus],
     ['auslastung', 'Auslastung', 'gauge', Auslastung],
+    ['vitalwerte', 'Vitalwerte', 'activity', Vitalwerte],
     ['entlassungsgruende', 'Entlassungsgründe', 'log-out', Entlassungsgruende]]],
   ['System', [
     ['rollen', 'Rollen und Cevi.DB', 'key-round', Rollen],
@@ -265,6 +266,26 @@ function Auslastung({ d, tue }) {
   </>;
 }
 
+const VITALTYP = { zahl: 'Zahl', blutdruck: 'Zwei Zahlen (z.B. 120 / 80)', text: 'Freitext' };
+function Vitalwerte({ d, tue }) {
+  return <>
+    <p>Diese Felder erscheinen in der Behandlung beim Eintrag «Vitalwerte», in dieser Reihenfolge.</p>
+    <Sortierbar eintraege={d.vitalfelder} name={(f) => f.name} onOrdnen={(ids) => tue('vitalfeldOrdnen', { ids })}>
+      {(f) => <Zeile key={stand(f)} tue={tue} ziel="vitalfeld" eintrag={f}><VitalFelder f={f} /></Zeile>}
+    </Sortierbar>
+    <Zeile tue={tue} ziel="vitalfeld"><VitalFelder f={{ typ: 'zahl', aktiv: true }} /></Zeile>
+    <p><small>«Von» und «bis» fangen Tippfehler ab: Werte ausserhalb werden abgelehnt. Es sind keine Normalwerte, also grosszügig wählen. Bereits erfasste Messungen bleiben, auch wenn ein Feld geändert oder gelöscht wird.</small></p>
+  </>;
+}
+function VitalFelder({ f }) {
+  const [typ, setTyp] = useState(f.typ);
+  return <><input name="name" defaultValue={f.name} placeholder="Neuer Wert" aria-label="Name" required />
+    <select name="typ" value={typ} onChange={(e) => setTyp(e.target.value)} aria-label="Art des Feldes">{Object.entries(VITALTYP).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+    {typ !== 'text' && <><input name="einheit" className="kurz" defaultValue={f.einheit} placeholder="Einheit" aria-label="Einheit" />
+      <label>von <input name="min" type="number" step="any" defaultValue={f.min ?? ''} /></label><label>bis <input name="max" type="number" step="any" defaultValue={f.max ?? ''} /></label></>}
+    <Anzeigen an={f.aktiv} /></>;
+}
+
 function Entlassungsgruende({ d, tue }) {
   const zeilen = (g) => <><input name="name" defaultValue={g.name} placeholder="Neuer Entlassungsgrund" aria-label="Name" required /><IconWahl start={g.icon} /><Anzeigen an={g.aktiv} /></>;
   return <>
@@ -319,8 +340,8 @@ function Darstellung({ d, tue }) {
 }
 
 const UMFANG = {
-  einsatzdaten: ['Einsatz- und Patientendaten', 'Einsätze, Notrufe, Journal, Patienten und Behandlungsprotokolle. Einheiten, Einstellungen und die Personenliste zu den Armbändern bleiben.'],
-  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten, Abschlussarten und Entlassungsgründe gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
+  einsatzdaten: ['Einsatz- und Patientendaten', 'Einsätze, Notrufe, Journal, Patienten, Behandlungsprotokolle und Fotos. Einheiten, Einstellungen und die Personenliste zu den Armbändern bleiben.'],
+  alles: ['Sämtliche Daten', 'Zusätzlich die Personenliste, alle Einheiten, Räume und eigenen Logos. Typen, Status, Einsatzmaske, Stichwörter, Arten, Abschlussarten, Vitalwerte und Entlassungsgründe gehen auf die Startwerte zurück. Nur die Rollenzuordnung bleibt.'],
 };
 const BESTAND = { einsaetze: 'Einsätze', notrufe: 'Notrufe', journal: 'Journaleinträge', patienten: 'Patienten' };
 

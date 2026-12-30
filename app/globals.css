@@ -98,10 +98,9 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margi
 .sicherheitscode { font: 700 26px ui-monospace, monospace; letter-spacing: 6px; user-select: none; padding: 6px 14px; border: 1px dashed var(--rand-stark); border-radius: 6px; }
 .anmeldung { display: block; border: 1px solid var(--rand); border-radius: 6px; padding: 10px; } .anmeldung label { font-weight: 600; }
 /* Notfallzentrum */
-main.nfz { grid-template-columns: 320px 1fr; } main.nfz.mit-akte { grid-template-columns: 300px minmax(380px, 1fr) minmax(380px, 1fr); }
-@media (max-width: 1150px) { main.nfz.mit-akte { grid-template-columns: 300px 1fr; } .nfz .akte { order: -1; grid-column: 1 / -1; } }
-@media (max-width: 800px) { main.nfz, main.nfz.mit-akte { grid-template-columns: minmax(0, 1fr); } }
-.akte { align-self: start; } .akte h2 small { font-weight: 400; color: var(--leise); } .akte .hinweis { margin-bottom: 8px; } .breit { flex: 1; min-width: 200px; }
+main.nfz, main.behandlung { grid-template-columns: 320px minmax(0, 1fr); }
+@media (max-width: 800px) { main.nfz, main.behandlung { grid-template-columns: minmax(0, 1fr); } .behandlung.mit-fall aside { display: none; } }
+.akte { min-width: 0; } .akte h2 small { font-weight: 400; color: var(--leise); } .akte .hinweis { margin-bottom: 8px; } .breit { flex: 1; min-width: 200px; }
 .aufnahme input, .suche { width: 100%; } .suche { margin-bottom: 8px; } .entlassen { display: block; width: 100%; text-align: left; color: inherit; border-left-color: var(--rand-stark); }
 .kennzahlen { display: flex; flex-wrap: wrap; gap: 6px 24px; } .kennzahlen b { font-size: 18px; }
 .raeume { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
@@ -157,3 +156,22 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; ver
   * { print-color-adjust: exact; } body { font-size: 11px; } main.blatt { padding: 8px 0; } .rapport section { border: 1px solid var(--rand); padding: 8px; break-inside: avoid; } .rapport .liste { break-inside: auto; } tr { break-inside: avoid; } thead { display: table-header-group; }
   .rapport .kacheln { grid-template-columns: repeat(7, 1fr); gap: 6px; } .rapport .zahl { font-size: 18px; } .rapport .kacheln h2 { font-size: 9px; } .paar { grid-template-columns: 1fr 1fr; } .paar.drei { grid-template-columns: repeat(3, 1fr); } .saeulen { min-height: 150px; } .plot { min-height: 105px; }
 }
+/* Notfallzentrum: zwei Seiten, Eintraege, Fotos */
+.nfz-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 0 16px; background: var(--flaeche); border-bottom: 1px solid var(--rand); } .nfz-leiste nav { display: flex; gap: 4px; } .nfz-leiste .kennzahlen { margin-left: auto; padding: 6px 0; }
+.nfz-leiste a { display: flex; gap: 8px; align-items: center; padding: 12px 14px; color: inherit; text-decoration: none; font-weight: 600; border-bottom: 3px solid transparent; } .nfz-leiste a[aria-current] { border-color: var(--akzent); color: var(--link); } .nfz-leiste a:hover { background: var(--grund); }
+.wartezimmer { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 8px; } .wartezimmer .patient { margin: 0; }
+.aufgenommen { margin-top: 12px; border: 1px solid var(--gruen); border-left-width: 5px; border-radius: 6px; padding: 8px 10px; } .aufgenommen p { margin: 0 0 4px; } .aufgenommen .breit { min-width: 0; }
+.gruppe h3 { font-size: 13px; margin: 12px 0 4px; } .listenzeile { width: 100%; text-align: left; flex-wrap: nowrap; margin-bottom: 6px; } .listenzeile > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; } .behandlung [aria-current] { outline: 2px solid var(--akzent); }
+.aktenspalten { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 12px; } @media (max-width: 1100px) { .aktenspalten { grid-template-columns: minmax(0, 1fr); } }
+.aktenkopf p { margin: 4px 0; } .aktenkopf .sichtung { font-size: 14px; } .aktenort { display: flex; flex-wrap: wrap; gap: 0 28px; }
+.eintrag { align-items: center; } .arten { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; } .arten label { position: relative; padding: 8px 12px; border: 1px solid var(--rand-stark); border-radius: 18px; cursor: pointer; } .arten input { position: absolute; opacity: 0; }
+.arten label:has(:checked) { background: var(--akzent); border-color: var(--akzent); color: #fff; } .arten label:has(:focus-visible) { outline: 2px solid var(--text); }
+.vitalfelder { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; width: 100%; } .vitalfeld > span, .ganz > span { display: block; font-size: 13px; color: var(--leise); margin-bottom: 3px; } .vitalfeld input { width: 62px; padding: 9px 8px; } .ganz { grid-column: 1 / -1; }
+.foto img { display: block; max-width: 100%; max-height: 240px; border-radius: 6px; margin: 6px 0; } .foto details { border: 0; padding: 0; margin: 0 0 6px; } .foto summary { font-weight: 400; font-size: 13px; margin: 0; }
+.fotowahl { display: flex; flex-wrap: wrap; gap: 8px; } .fotowahl .knopf, .fotowahl p { margin: 0; } .fotowahl p { flex-basis: 100%; } .knopf { position: relative; } .knopf.neben { background: var(--flaeche); color: inherit; border: 1px solid var(--rand-stark); }
+.fotoform img { max-width: 100%; max-height: 55vh; border-radius: 6px; } .fotowahl.gross .knopf, .scannen, .weiter { flex-basis: 100%; width: 100%; text-align: center; padding: 16px; font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+.handy main { grid-template-columns: minmax(0, 560px); justify-content: center; } .handy input:not([type=file]), .handy select, .handy button { font-size: 16px; min-height: 44px; } .handy h2.fotoname { font-size: 26px; text-transform: none; color: var(--text); margin: 0; } .handy .weiter { margin-top: 16px; }
+.stamm input.kurz { width: 80px; }
+.nfz .zeile select, .akte .zeile select { min-width: 0; max-width: 100%; flex: 0 1 auto; } .aktenspalten .liste { margin-top: 0; }
+@media (max-width: 600px) { header { flex-wrap: wrap; gap: 6px 14px; } header img { height: 40px; } header h1 { font-size: 21px; } .nfz-leiste { padding: 0 8px; } .nfz-leiste a { padding: 12px 8px; } }
+.nfz-leiste + .fehler, .handy main .fehler { position: sticky; top: 0; z-index: 5; }

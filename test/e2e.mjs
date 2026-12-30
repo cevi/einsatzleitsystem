@@ -24,7 +24,7 @@ const startwerte = async () => {
   const ohne = (l) => l.map(({ id, art_id, ...w }) => ({ ...w, art: s.arten.find((a) => a.id === art_id)?.name }));
   const nummer = (id) => s.status.find((x) => x.id === id).nummer;
   const raumname = (id) => s.raumstatus.find((x) => x.id === id).name;
-  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
+  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
     logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss)] };
 };
 const frisch = await startwerte();
@@ -354,6 +354,43 @@ const inRaum = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: tr
 await nfzTue('raumstatus', { raumId: beh1.id, statusId: rs.Frei });
 await nfzTue('verlegen', { patientId: inRaum, raumId: beh1.id });
 
+// Vitalwerte mit Feldern aus dem Admin-Bereich
+const messung = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Vera Vital', anliegen: 'Schwindel' } })).data.id;
+const vf = Object.fromEntries((await saal()).vitalfelder.map((f) => [f.name, f.id]));
+ok(Object.keys(vf), ['Blutdruck', 'Atemfrequenz', 'Temperatur', 'Herzfrequenz', 'Sauerstoffsättigung', 'Bemerkung'], 'Startwerte der Vitalwerte');
+const miss = async (werte) => nfzTue('eintrag', { patientId: messung, art: 'vitalwerte', werte });
+const protokollVon = async (id) => (await call(`nfz/akte/${id}`, { cookie: nfz })).data.protokoll;
+ok(await miss({ [vf.Blutdruck]: '120 / 80', [vf.Temperatur]: '37,5', [vf.Herzfrequenz]: '0', [vf.Atemfrequenz]: '', [vf.Bemerkung]: 'liegend' }), 200, 'Vitalwerte erfasst');
+const eintragV = (await protokollVon(messung)).at(-1);
+ok([eintragV.text, eintragV.werte.length], ['Blutdruck 120/80 mmHg · Temperatur 37.5 °C · Herzfrequenz 0 /min · Bemerkung liegend', 4], 'Eintrag nennt nur die gemessenen Werte samt Einheit');
+ok([(await miss({ [vf.Temperatur]: '375' }))[1], (await miss({ [vf.Blutdruck]: '120/' }))[1], (await miss({ [vf.Blutdruck]: '80/120' }))[1], (await miss({ [vf.Herzfrequenz]: 'viel' }))[1]],
+  ['Temperatur: 375 ist nicht möglich (15 bis 45), bitte prüfen', 'Blutdruck: bitte beide Werte erfassen, z.B. 120 / 80', 'Blutdruck: der erste Wert muss der höhere sein', 'Herzfrequenz: «viel» ist keine gültige Zahl'], 'Tippfehler werden erklärt');
+ok([(await miss({}))[0], (await nfzTue('eintrag', { patientId: messung, art: 'system', text: 'x' }))[0], (await nfzTue('eintrag', { patientId: messung, art: 'foto', text: 'x' }))[0]], [400, 400, 400], 'Leere Messung und fremde Arten abgelehnt');
+ok([await verwalte('vitalfeldSpeichern', { name: 'Blutzucker', typ: 'zahl', einheit: 'mmol/l', min: '0', max: '60', aktiv: 'on' }), await verwalte('vitalfeldSpeichern', { name: 'Falsch', typ: 'zahl', min: '9', max: '3', aktiv: 'on' }),
+  await verwalte('vitalfeldSpeichern', { name: 'Falsch', typ: 'bunt', aktiv: 'on' }), await verwalte('vitalfeldSpeichern', { name: 'X', typ: 'text', aktiv: 'on' }, nfz)], [200, 400, 400, 403], 'Nur die Administration legt gültige Felder an');
+await verwalte('vitalfeldSpeichern', { id: vf.Temperatur, name: 'Temperatur', typ: 'zahl', einheit: '°C', min: 15, max: 45 });
+ok([(await saal()).vitalfelder.map((f) => f.name).includes('Temperatur'), (await miss({ [vf.Temperatur]: '37' }))[0]], [false, 409], 'Ausgeblendetes Feld geht nicht still verloren');
+ok([await verwalte('vitalfeldLoeschen', { id: vf.Blutdruck }), (await protokollVon(messung)).at(-1).werte[0]], [200, { name: 'Blutdruck', typ: 'blutdruck', einheit: 'mmHg', wert: '120/80' }], 'Gelöschtes Feld ändert frühere Messungen nicht');
+const vs = (await stamm()).vitalfelder.map((f) => f.id).reverse();
+ok([await verwalte('vitalfeldOrdnen', { ids: vs }), (await stamm()).vitalfelder.map((f) => f.id)], [200, vs], 'Vitalwerte lassen sich ordnen');
+
+// Fotos
+const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64')}`;
+const foto = async (datei, id = messung, cookie = nfz) => call('nfz/foto', { cookie, body: { patientId: id, datei, text: 'Schnitt linker Unterarm' } });
+const standVorher = (await kranker(messung)).letzter_eintrag;
+const bildId = (await foto(JPEG)).data.id;
+const holeBild = async (cookie, id = bildId) => { const r = await fetch(`${BASE}/api/nfz/bild/${id}`, { headers: { cookie: cookie ?? '' } }); return [r.status, r.headers.get('content-type'), r.headers.get('cache-control')]; };
+ok(await holeBild(nfz), [200, 'image/jpeg', 'no-store'], 'Foto gespeichert und nicht zwischengespeichert');
+ok([(await holeBild(ez))[0], (await holeBild(leitung))[0], (await holeBild(admin))[0], (await holeBild())[0], (await foto(JPEG, messung, ez)).status], [403, 403, 403, 401, 403], 'Fotos sieht und erfasst nur das Notfallzentrum');
+ok([(await protokollVon(messung)).at(-1).bild_id, (await kranker(messung)).letzter_eintrag > standVorher], [bildId, true], 'Foto steht im Protokoll, andere Fenster laden den Fall neu');
+ok([(await foto('data:image/png;base64,iVBORw0KGgo=')).status, (await foto('data:image/jpeg;base64,PGh0bWw+')).status, (await foto(`data:image/jpeg;base64,${Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(4_000_000)]).toString('base64')}`)).status], [400, 400, 400], 'Andere und zu grosse Dateien abgelehnt');
+ok([await db('els_ez', 'ez_dev', 'SELECT * FROM medizin.bild'), await db('els_leitung', 'leitung_dev', 'SELECT * FROM medizin.bild'), await db('els_admin', 'stamm_dev', 'SELECT * FROM medizin.bild')], ['42501', '42501', '42501'], 'DB: Andere Rollen lesen keine Fotos');
+ok([await db('els_nfz', 'nfz_dev', "UPDATE medizin.bild SET daten='x'"), await db('els_nfz', 'nfz_dev', 'DELETE FROM medizin.bild')], ['P0001', '42501'], 'DB: Foto lässt sich nicht austauschen oder spurlos löschen');
+ok([(await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: ' ' }))[0], (await nfzTue('fotoEntfernen', { patientId: p, bildId, begruendung: 'x' }))[0]], [400, 409], 'Entfernen verlangt Begründung und den richtigen Fall');
+await nfzTue('entlassen', { patientId: messung, grundId: gruende['Behandelt / entlassen'] });
+ok([(await foto(JPEG)).status, await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'Falscher Patient' }), (await holeBild(nfz))[0], (await protokollVon(messung)).at(-1).text], [409, 200, 404, 'Foto entfernt: Falscher Patient'], 'Entfernen geht auch nach der Entlassung, der Vermerk bleibt');
+ok((await nfzTue('fotoEntfernen', { patientId: messung, bildId, begruendung: 'x' }))[0], 409, 'Foto lässt sich nur einmal entfernen');
+
 // Journal: Seiten und Administration
 const blatt = async (rest, cookie = ez) => (await call(`ez/journal?${rest}`, { cookie })).data;
 for (let i = 1; i <= 25; i++) await call('ez/journal', { cookie: ez, body: { text: `Meldung ${i}` } });
@@ -399,7 +436,7 @@ const loesche = (c, rest, cookie = admin) => call('admin/datenLoeschen', { cooki
 ok([(await call('admin/loeschcode', { cookie: ez, body: { umfang: 'alles' } })).status, (await loesche({ id: 'x', code: 'x' }, {}, ez)).status], [403, 403], 'EZ kann keine Daten löschen');
 const vorher = (await lageEz()).einsaetze.length;
 let c = await code('einsatzdaten');
-ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 9, 2], 'Umfang wird vor dem Löschen angezeigt');
+ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 10, 2], 'Umfang wird vor dem Löschen angezeigt');
 ok([(await loesche(c, { code: 'FALSCH' })).status, (await loesche(c)).status], [400, 409], 'Falscher Code löscht nichts und verbraucht den Code');
 ok((await loesche(await code('einsatzdaten'), { verstanden: undefined })).status, 400, 'Ohne Bestätigung wird nichts gelöscht');
 const andere = (await call('login', { body: { name: 'Andere Admin', rolle: 'admin' } })).cookie;

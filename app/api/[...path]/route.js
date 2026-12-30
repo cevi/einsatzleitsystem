@@ -66,6 +66,7 @@ async function handle(req, ctx) {
       const s = verlange(req, 'nfz');
       if (!post && name === 'uebersicht') return Response.json(await medizin.uebersicht());
       if (!post && name === 'akte') return Response.json(await medizin.akte(s.name, id));
+      if (!post && name === 'bild') return new Response(await medizin.bild(s.name, id), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
       if (post && Object.hasOwn(medizin.aktionen, name)) return Response.json((await medizin.aktionen[name](s.name, body)) ?? {});
     }
     if (bereich === 'admin') {

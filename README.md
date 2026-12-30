@@ -13,7 +13,7 @@ Die Daten bleiben nach `docker compose down` erhalten, `docker compose down -v` 
 Änderungen an der Datenbank kommen als neue Datei nach `db/migrationen`. Der Dienst `migration` wendet sie beim Start genau einmal an; `db/schema.sql` bleibt unverändert.
 
 ## Administration
-Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, Räume, Auslastung und Entlassungsgründe des Notfallzentrums, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
+Die Rolle «Administration» verwaltet Einheiten, Einheitstypen samt Icon, Status, die Felder der Einsatzmaske, Stichwörter, Arten des Notfalls, Abschlussarten, Räume, Auslastung, Vitalwerte und Entlassungsgründe des Notfallzentrums, die Logos und die Zuordnung der Rollen zu Cevi.DB-Gruppen.
 Unter «Daten löschen» lassen sich nach einer Übung alle Einsatz- und Patientendaten oder sämtliche Daten entfernen.
 Neue Seiten kommen in `MENUE` in `app/admin.js`.
 
@@ -21,6 +21,10 @@ Die Icons stammen von [Lucide](https://lucide.dev/icons/) und werden beim Bauen 
 
 ## Notfallzentrum
 Zuerst als Administration unter «Notfallzentrum» die Räume anlegen. Danach lassen sich Patienten aus dem Wartezimmer einem Raum zuordnen.
+Der Empfang arbeitet auf «Aufnahme und Räume», die Behandlung auf der Seite daneben.
+
+Fotos lassen sich im Fall oder mit dem Smartphone unter `/foto` erfassen. Das Telefon muss den Server erreichen, `localhost` auf dem PC genügt dafür nicht. Zum Lesen des Armbands braucht es Chrome auf Android und HTTPS.
+Zum Ausprobieren mit einem Android-Gerät am USB-Kabel: `adb reverse tcp:3000 tcp:3000`, danach auf dem Telefon `http://localhost:3000/foto` öffnen.
 
 ## Leitung
 Die Rolle «Leitung (nur lesen)» sieht Lage, Journal und Karte wie die Einsatzzentrale, kann aber nichts ändern.

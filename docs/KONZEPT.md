@@ -7,7 +7,7 @@
 | Einsatzjournal lesen und schreiben | ja | nur lesen | nein | nein, Änderungen an Stammdaten werden eingetragen |
 | Wallboard und Tagesrapport | ja | ja | nein | nein |
 | Patient anmelden (Einsatznummer, Stichwort, Ersteinschätzung) | ja, Einschätzung danach nicht mehr lesbar | nein | sieht Anmeldung | nein |
-| Patienten und Behandlungsprotokolle | nein | nein | ja | nein |
+| Patienten, Behandlungsprotokolle und Fotos | nein | nein | ja | nein |
 | Personendaten zum Armband | nein | nein | ja | nein |
 | Einheiten, Status, Einsatzmaske, Listen, Logos und Rollenzuordnung verwalten | nein | nein | nein | ja |
 | Räume belegen, Raumstatus ändern | nein | nein | ja | nein |
@@ -48,7 +48,11 @@ Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), B
 - **Entlassungsgründe:** Im Admin-Bereich einstellbar. Eine Fehleingabe wird am geschlossenen Fall mit Begründung korrigiert, das Protokoll behält beide Einträge. «Datenbankkorrektur» als eigener Grund (THOT) fehlt bewusst: Er würde den wahren Verbleib verdecken. Für versehentlich angelegte Fälle gibt es «Irrtümlich erfasst».
 - **Unterwegs:** Von der EZ angemeldet und noch nicht aufgenommen. «Kommt nicht» erledigt Anmeldungen, die nie eintreffen.
 - **Auslastung:** Anteil nicht freier Plätze, gesperrte Räume zählen mit. Startwerte: Gelb ab 70 %, Rot ab 90 % oder wenn nichts mehr frei ist.
-- **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Entlassen».
+- **Zwei Seiten:** «Aufnahme und Räume» für den Empfang (wer kommt, wartet, liegt wo; Sichtung und Raum gleich nach der Aufnahme), «Behandlung» für die Akte. Die Seite steht in der Adresse (`#aufnahme`, `#behandlung/12`), so kann jeder Arbeitsplatz seine offen haben.
+- **Vitalwerte:** Felder, Einheit und möglicher Bereich sind im Admin-Bereich einstellbar (`medizin.vitalfeld`). Der Bereich fängt Tippfehler ab und ist kein Normalwert, das System beurteilt nichts. Jede Messung speichert Bezeichnung und Einheit mit.
+- **Fotos:** Im Fall oder mit dem Smartphone unter `/foto`. Der Browser verkleinert auf 2000 Pixel und zeichnet neu, dabei fallen Aufnahmeort und Gerätedaten weg. Nur das Notfallzentrum sieht sie, jeder Abruf wird festgehalten, der Browser speichert sie nicht zwischen. Ein falsches Foto lässt sich mit Begründung entfernen; das Bild ist dann weg, der Vermerk bleibt. In älteren Sicherungen der Datenbank ist es noch enthalten.
+- **Armband am Smartphone:** Direkt im Browser nur mit Chrome auf Android und nur über HTTPS (Web NFC). Safari auf dem iPhone kann es nicht, dort wählt man die Person aus der Liste.
+- **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Behandlung», «Entlassen».
 
 ## Alarmton
 Neue Notrufe klingeln in der EZ sofort und danach alle 9 Sekunden, bis sie zugeordnet oder an diesem Arbeitsplatz stumm geschaltet sind. Der Klang stammt aus conveniat-webpage.
@@ -111,11 +115,12 @@ Login und Karten müssen dann ebenfalls lokal funktionieren. Papierformulare ble
 ## Vor dem Einsatz mit echten Daten
 - Cevi.DB-Login statt Entwicklungs-Login, echte Passwörter und Tokens, TLS
 - Datenschutz klären (Gesundheitsdaten sind besonders schützenswert): Verantwortliche Stelle, Aufbewahrung, Löschung, Einwilligung
+- Regeln für Fotos: wer fotografiert, Einwilligung (bei Minderjährigen der Erziehungsberechtigten), nur Dienstgeräte ohne Cloud-Sicherung, Löschfrist
 - Verschlüsselung der Datenträger und Backups, Wiederherstellung üben
 - Protokoll über Aktenzugriffe auswertbar machen
 
 ## Noch nicht enthalten
-Offline-Karte, PDF-Export einzelner Einsätze, Zusammenarbeit mit externen Rettungsdiensten, strukturierte Vitalwerte.
+Offline-Karte, PDF-Export einzelner Einsätze, Zusammenarbeit mit externen Rettungsdiensten.
 
 ## Bezug zu THOT
 Begriffe und Abläufe sind an THOT angelehnt, der Code ist neu geschrieben. THOT steht unter GPLv3; übernommener Code würde diese Lizenz mitbringen.
