@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import * as admin from '../../../lib/admin.js';
-import { createSession, devLogin, readSession, same } from '../../../lib/auth.js';
+import { cookie, createSession, devLogin, pruefen, readSession, same, signieren, SITZUNG } from '../../../lib/auth.js';
+import { tx } from '../../../lib/db.js';
 import * as einsatz from '../../../lib/einsatz.js';
 import { Fehler, pflicht } from '../../../lib/fehler.js';
 import { ROLLEN } from '../../../lib/konstanten.js';
 import * as medizin from '../../../lib/medizin.js';
+import * as oauth from '../../../lib/oauth.js';
 import { statistik } from '../../../lib/statistik.js';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +15,8 @@ export const dynamic = 'force-dynamic';
 const version = readFile('.next/BUILD_ID', 'utf8').catch(() => 'entwicklung');
 
 const session = (req) => readSession(req.cookies.get('els')?.value);
+const anmelden = (req, name, rolle, cevidb) => cookie(req, 'els', createSession(name, rolle, cevidb), { sekunden: SITZUNG });
+const weiter = (pfad, ...cookies) => new Response(null, { status: 303, headers: [['location', pfad], ...cookies.map((c) => ['set-cookie', c])] });
 
 /** Jeder Aufruf nennt die Rollen, die ihn duerfen. */
 function verlange(req, ...rollen) {
@@ -34,20 +38,54 @@ async function handle(req, ctx) {
     }
 
     if (bereich === 'version' && !post) return Response.json({ version: await version }, { headers: { 'cache-control': 'no-store' } });
-    if (bereich === 'me') { const s = session(req); return Response.json(s ?? { devLogin: devLogin() }); }
+    if (bereich === 'status' && !post) {
+      await tx('ez', (q) => q('SELECT 1'));
+      return Response.json({ status: 'ok' }, { headers: { 'cache-control': 'no-store' } });
+    }
+    if (bereich === 'me') {
+      const s = session(req);
+      if (s) return Response.json(s);
+      const wahl = pruefen('rollenwahl', req.cookies.get('els_wahl')?.value);
+      return Response.json({ devLogin: devLogin(), cevidb: oauth.oauthAktiv(), ...(wahl && { wahl: { name: wahl.name, rollen: wahl.rollen } }) });
+    }
+
+    // Cevi.DB: hin zur Anmeldung, zurueck mit Code, bei mehreren Rollen noch die Wahl
+    if (bereich === 'auth' && !post && id === 'cevi-db' && oauth.oauthAktiv()) {
+      if (name === 'signin') {
+        const { url, merken } = oauth.anmeldung(req.nextUrl.searchParams.get('zurueck'));
+        return weiter(url, cookie(req, 'els_oauth', signieren('oauth', merken, 600), { sekunden: 600, lax: true }));
+      }
+      if (name === 'callback') {
+        const p = req.nextUrl.searchParams;
+        const m = pruefen('oauth', req.cookies.get('els_oauth')?.value);
+        const fertig = cookie(req, 'els_oauth', '', { sekunden: 0, lax: true });
+        if (!m || !p.get('code') || !same(p.get('state') ?? '', m.state)) return weiter('/?anmeldung=abgebrochen', fertig);
+        const person = await oauth.profil(p.get('code'), m.verifier).then(oauth.person).catch((e) => console.error('Cevi.DB-Login', e.message));
+        if (!person) return weiter('/?anmeldung=fehler', fertig);
+        if (!person.rollen.length) return weiter('/?anmeldung=keine-rolle', fertig);
+        if (person.rollen.length === 1) return weiter(m.zurueck, fertig, anmelden(req, person.name, person.rollen[0], person.cevidb));
+        return weiter(m.zurueck, fertig, cookie(req, 'els_wahl', signieren('rollenwahl', person, 600), { sekunden: 600 }));
+      }
+    }
+    if (bereich === 'login' && name === 'rolle' && post) {
+      const wahl = pruefen('rollenwahl', req.cookies.get('els_wahl')?.value);
+      if (!wahl) throw new Fehler(401, 'Anmeldung abgelaufen, bitte neu anmelden');
+      if (!wahl.rollen.includes(body.rolle)) throw new Fehler(403, 'Keine Berechtigung');
+      return new Response('{}', { headers: [['content-type', 'application/json'], ['set-cookie', cookie(req, 'els_wahl', '', { sekunden: 0 })],
+        ['set-cookie', anmelden(req, wahl.name, body.rolle, wahl.cevidb)]] });
+    }
     if (bereich === 'logo' && !post) {
       const { typ, daten } = await admin.logo(name);
       // Ein SVG kann Skripte enthalten: direkt aufgerufen darf es nichts ausfuehren
       return new Response(daten, { headers: { 'content-type': typ, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff',
         'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" } });
     }
-    if (bereich === 'login' && post) {
+    if (bereich === 'login' && !name && post) {
       if (!devLogin()) throw new Fehler(404, 'Nicht verfügbar');
       if (!Object.hasOwn(ROLLEN, body.rolle)) throw new Fehler(400, 'Unbekannte Rolle');
-      const token = createSession(pflicht(body.name), body.rolle);
-      return Response.json({}, { headers: { 'set-cookie': `els=${token}; Path=/; HttpOnly; SameSite=Strict` } });
+      return Response.json({}, { headers: { 'set-cookie': anmelden(req, pflicht(body.name), body.rolle) } });
     }
-    if (bereich === 'logout' && post) return Response.json({}, { headers: { 'set-cookie': 'els=; Path=/; Max-Age=0' } });
+    if (bereich === 'logout' && post) return Response.json({}, { headers: { 'set-cookie': cookie(req, 'els', '', { sekunden: 0 }) } });
 
     if (bereich === 'v1' && name === 'notrufe' && post) {
       const token = process.env.NOTRUF_API_TOKEN ?? (process.env.NODE_ENV === 'production' ? '' : 'dev-token');
