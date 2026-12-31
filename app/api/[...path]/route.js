@@ -8,6 +8,7 @@ import { ROLLEN } from '../../../lib/konstanten.js';
 import * as medizin from '../../../lib/medizin.js';
 import * as oauth from '../../../lib/oauth.js';
 import { statistik } from '../../../lib/statistik.js';
+import * as testdaten from '../../../lib/testdaten.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,7 @@ async function handle(req, ctx) {
   try {
     const [bereich, name, id] = (await ctx.params).path;
     const post = req.method === 'POST';
+    const demo = await testdaten.stand(); // loescht sie auch, sobald die Veranstaltung beginnt
     let body = {};
     if (post) {
       // erzwingt bei fremden Webseiten einen Preflight, den wir nicht beantworten
@@ -37,7 +39,7 @@ async function handle(req, ctx) {
       body = await req.json().catch(() => { throw new Fehler(400, 'Ungültiges JSON'); });
     }
 
-    if (bereich === 'version' && !post) return Response.json({ version: await version }, { headers: { 'cache-control': 'no-store' } });
+    if (bereich === 'version' && !post) return Response.json({ version: await version, testdaten: demo && demo.beginn }, { headers: { 'cache-control': 'no-store' } });
     if (bereich === 'status' && !post) {
       await tx('ez', (q) => q('SELECT 1'));
       return Response.json({ status: 'ok' }, { headers: { 'cache-control': 'no-store' } });
@@ -102,7 +104,8 @@ async function handle(req, ctx) {
     if (bereich === 'ez') {
       if (!post && name === 'lage') return Response.json(await einsatz.lage(verlange(req, 'ez', 'leitung').rolle));
       if (!post && name === 'journal') return Response.json(await einsatz.journalSeite(verlange(req, 'ez', 'leitung').rolle, req.nextUrl.searchParams));
-      if (!post && name === 'statistik') return Response.json(await statistik(verlange(req, 'ez', 'leitung').rolle, req.nextUrl.searchParams.get('tag')));
+      if (!post && ['statistik', 'rapport', 'gesamtstatistik'].includes(name)) return Response.json(await statistik(verlange(req, 'ez', 'leitung').rolle,
+        { tag: req.nextUrl.searchParams.get('tag'), rapport: name === 'rapport', gesamt: name === 'gesamtstatistik' }));
       const s = verlange(req, 'ez');
       if (post && Object.hasOwn(einsatz.aktionen, name)) return Response.json((await einsatz.aktionen[name](s.name, body)) ?? {});
     }

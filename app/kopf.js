@@ -15,12 +15,13 @@ export function Kopf({ titel, fenster = titel, children, selbstNeuLaden, hilfe =
   }, []);
   // Nach einem Update liefe ein offenes Fenster sonst unbemerkt mit der alten Oberflaeche weiter.
   // Kein automatisches Neuladen: angefangene Eingaben gingen verloren. Ausnahme ist das Wallboard, dort gibt es keine.
-  const [veraltet, setVeraltet] = useState(false);
+  const [veraltet, setVeraltet] = useState(false), [testdaten, setTestdaten] = useState(null); // Beginn der Veranstaltung, an dem sie geloescht werden
   useEffect(() => {
     let start;
     const pruefe = async () => {
       try {
-        const { version } = await (await fetch('/api/version')).json();
+        const { version, testdaten: beginn } = await (await fetch('/api/version')).json();
+        setTestdaten(beginn ?? null);
         start ??= version;
         if (version && version !== start) { if (selbstNeuLaden) location.reload(); else setVeraltet(true); }
       } catch { /* Server nicht erreichbar, das meldet die Seite selbst */ }
@@ -39,5 +40,6 @@ export function Kopf({ titel, fenster = titel, children, selbstNeuLaden, hilfe =
       <button className="nur-hell" title="Dunkle Ansicht einschalten" aria-label="Dunkle Ansicht einschalten" onClick={() => wechsle('dunkel')}><Icon name="moon" /></button>
       <button className="nur-dunkel" title="Helle Ansicht einschalten" aria-label="Helle Ansicht einschalten" onClick={() => wechsle('hell')}><Icon name="sun" /></button></div>
   </header>
+    {testdaten && <div className="hinweis testdaten" role="note"><Icon name="flask-conical" /> <span><b>Testdaten:</b> Alle Einsätze und Personen sind erfunden. Auch was jetzt erfasst wird, wird spätestens am {new Date(`${testdaten}T12:00:00Z`).toLocaleDateString('de-CH', { day: 'numeric', month: 'long', year: 'numeric' })} gelöscht.</span></div>}
     {veraltet && <div className="hinweis neue-version" role="alert"><b>Das System wurde aktualisiert.</b> Dieses Fenster zeigt noch die alte Version. <button className="haupt" onClick={() => location.reload()}>Neu laden</button></div>}</>;
 }

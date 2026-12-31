@@ -3,7 +3,7 @@ import { Fehler } from '../../lib/fehler.js';
 import { liesFormular } from '../../lib/formular.js';
 import { einsatzId, uebergabetext } from '../../lib/konstanten.js';
 import { liesGabe, normal, suchwoerter } from '../../lib/medikament.js';
-import { antworttext, ergaenze, liesNotruf } from '../../lib/notruf.js';
+import { antworttext, ergaenze, liesNotruf, notruftext } from '../../lib/notruf.js';
 import { liesAllergien, liesSampler, samplerstand } from '../../lib/sampler.js';
 import { GABEN, beendeteGabe, beiEntlassung, geaenderteGabe, neueGabe } from '../../lib/gaben.js';
 import { liesZeitpunkt } from '../../lib/zeit.js';
@@ -78,7 +78,7 @@ export function beispielserver(rolle, name) {
   const lesen = {
     version: () => ({ version: 'beispiel' }),
     me: () => ({ name, rolle }),
-    'ez/lage': () => ({ rolle, ...s, formular: s.felder.filter((f) => f.aktiv), notrufe: s.notrufe.filter((n) => !n.einsatz_id),
+    'ez/lage': () => ({ rolle, ...s, formular: s.felder.filter((f) => f.aktiv), notrufe: s.notrufe.filter((n) => !n.einsatz_id), weitereNotrufe: s.notrufe.filter((n) => n.zugeordnet),
       einsaetze: s.einsaetze.toSorted((a, b) => Boolean(a.geschlossen) - Boolean(b.geschlossen) || (a.geschlossen ? 0 : a.prio - b.prio) || new Date(b.eroeffnet) - new Date(a.eroeffnet)),
       einheiten: s.einheiten.map((u) => { const t = von(s.typen, u.typ_id), { kategorie, farbe } = status(u); return { ...u, typ: t.name, icon: t.icon, kategorie, farbe }; })
         .sort((a, b) => a.typ.localeCompare(b.typ) || a.name.localeCompare(b.name)) }),
@@ -94,7 +94,7 @@ export function beispielserver(rolle, name) {
       const verzeichnis = woerter.join('').length < 2 ? [] : ARZNEIMITTEL.liste.filter((a) => passt(a.suche) && !s.lager.some((l) => l.arzneimittel_id === a.id)).map(({ suche, ...a }) => a);
       return { lager, verzeichnis, total: verzeichnis.length };
     },
-    'admin/stammdaten': () => s,
+    'admin/stammdaten': () => ({ ...s, heute: '2027-05-01', bestand: s.testdaten ? { einsaetze: 99, notrufe: 27, patienten: 433 } : { einsaetze: 0, notrufe: 0, patienten: 0 } }),
   };
 
   const tun = {
@@ -106,6 +106,12 @@ export function beispielserver(rolle, name) {
       for (const id of b.einheiten ?? []) disponiere(e, id);
       return { id: e.id };
     },
+    'ez/notrufZuordnen': (b) => { const n = von(s.notrufe, b.notrufId);
+      if (n.einsatz_id) throw new Fehler(409, 'Notruf ist schon zugeordnet');
+      Object.assign(n, { einsatz_id: b.einsatzId, zugeordnet: jetzt() }); journal(b.einsatzId, `Weiterer Notruf von ${notruftext(n)}`); },
+    'ez/notrufLoesen': (b) => { const n = von(s.notrufe, b.notrufId);
+      if (!n.zugeordnet || n.einsatz_id !== b.einsatzId) throw new Fehler(409, 'Notruf ist diesem Einsatz nicht mehr zugeordnet');
+      Object.assign(n, { einsatz_id: null, zugeordnet: null }); journal(b.einsatzId, `Zuordnung rückgängig: Notruf von ${n.name} (${n.fallnummer ?? n.external_id}) gehört nicht zu diesem Einsatz`); },
     'ez/disponieren': (b) => disponiere(von(s.einsaetze, b.einsatzId), b.einheitId),
     'ez/status': (b) => {
       const u = von(s.einheiten, b.einheitId), alt = status(u), einsatz = u.einsatz_id;
@@ -132,7 +138,7 @@ export function beispielserver(rolle, name) {
       const { n: zusammen, nachtrag } = ergaenze(alt, n), einsatz = alt.einsatz_id && von(s.einsaetze, alt.einsatz_id);
       Object.assign(alt, zusammen);
       if (einsatz && nachtrag) {
-        if (einsatz.lat === null && !einsatz.geschlossen) Object.assign(einsatz, { lat: alt.lat, lng: alt.lng });
+        if (!alt.zugeordnet && einsatz.lat === null && !einsatz.geschlossen) Object.assign(einsatz, { lat: alt.lat, lng: alt.lng });
         journal(einsatz.id, `Nachtrag zum Notruf von ${alt.name}: ${nachtrag}`).autor = 'conveniat';
       }
       return { id: alt.id, ignoriert };
@@ -223,6 +229,10 @@ export function beispielserver(rolle, name) {
     'admin/stichwortSpeichern': (b) => { speichere('stichwoerter', b, { name: b.name, art_id: Number(b.artId) || null, prio: Number(b.prio) || null }); },
     'admin/sichtungsstufeSpeichern': (b) => { speichere('sichtungsstufen', b, { name: b.name, farbe: b.farbe, wartezeit: Number(b.wartezeit), reevaluation: Number(b.reevaluation) || null, beschreibung: b.beschreibung }); },
     'admin/wartezeitWarnungSpeichern': (b) => { s.raumeinstellung.wartezeit_warnung = Number(b.prozent); },
+    'admin/veranstaltungSpeichern': (b) => { Object.assign(s.einstellung, { beginn: b.beginn || null, ende: b.ende || null }); },
+    // die Datenbank erfindet die Geschichte, der Film zeigt nur, was die Seite danach anbietet
+    'admin/testdatenAktivieren': () => { s.testdaten = { erster: '2027-04-18', letzter: '2027-05-01', beginn: s.einstellung.beginn }; },
+    'admin/testdatenEntfernen': () => { s.testdaten = null; },
     'admin/feldOrdnen': ordne('felder'),
   };
 

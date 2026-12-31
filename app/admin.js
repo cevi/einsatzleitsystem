@@ -30,6 +30,8 @@ const MENUE = [
     ['vitalwerte', 'Vitalwerte', 'activity', Vitalwerte],
     ['entlassungsgruende', 'Entlassungsgründe', 'log-out', Entlassungsgruende]]],
   ['System', [
+    ['veranstaltung', 'Veranstaltung', 'calendar-days', Veranstaltung],
+    ['testdaten', 'Testdaten', 'flask-conical', Testdaten],
     ['rollen', 'Rollen und Cevi.DB', 'key-round', Rollen],
     ['darstellung', 'Logos', 'image', Darstellung],
     ['loeschen', 'Daten löschen', 'trash-2', Loeschen]]],
@@ -278,6 +280,46 @@ function Sichtungsstufen({ d, tue }) {
   </>;
 }
 
+function Veranstaltung({ d, tue }) {
+  const { beginn, ende } = d.einstellung;
+  return <>
+    <p>Erster und letzter Tag der Veranstaltung, beide ganz gezählt. Daraus entsteht die Gesamtstatistik, die Einsatzzentrale und Leitung im Tagesrapport öffnen.</p>
+    <form key={`${beginn} ${ende}`} className="stamm neu" onSubmit={(ev) => { const f = felder(ev);
+      if (!d.testdaten || !f.beginn || f.beginn > d.heute || confirm('An diesem Beginn hat die Veranstaltung schon angefangen. Die Testdaten werden sofort gelöscht. Trotzdem speichern?')) tue('veranstaltungSpeichern', f); }}>
+      <label>Beginn <input name="beginn" type="date" defaultValue={beginn ?? ''} /></label>
+      <label>Ende <input name="ende" type="date" defaultValue={ende ?? ''} /></label><button className="haupt">Speichern</button></form>
+    <p>{beginn ? `Dauer: ${(Date.parse(ende) - Date.parse(beginn)) / 86_400_000 + 1} Tage.` : 'Noch kein Zeitraum festgelegt.'}</p>
+    <p><small>Der Zeitraum lässt sich jederzeit ändern, die Statistik rechnet neu. Übungen vor dem Beginn zählen nicht mit. Mit dem Beginn verschwinden die Testdaten, echte Daten bleiben immer.</small></p>
+  </>;
+}
+
+/** Zeigt das System mit erfundenen Daten. Ab dem Beginn der Veranstaltung sperrt es die Datenbank. */
+function Testdaten({ d, tue }) {
+  const [laeuft, setLaeuft] = useState(false);
+  const { testdaten: t, bestand, heute, einstellung: { beginn } } = d;
+  const tag = (x) => x.split('-').reverse().map(Number).join('.');
+  const los = async (aktion, text) => { setLaeuft(true); await tue(aktion, {}, text); setLaeuft(false); };
+  const gesperrt = !beginn ? <>Zuerst unter <Link zu="/admin/veranstaltung">Veranstaltung</Link> den Beginn festlegen. An diesem Tag löscht das System die Testdaten selbst.</>
+    : beginn <= heute ? <>Die Veranstaltung hat am {tag(beginn)} begonnen. Testdaten sind nicht mehr möglich.</>
+    : !t && bestand.einsaetze + bestand.notrufe + bestand.patienten > 0 ? <>Es gibt schon {bestand.einsaetze} Einsätze, {bestand.notrufe} Notrufe und {bestand.patienten} Patienten. Damit sich nichts vermischt, gehen Testdaten nur in einem leeren System. Übungsdaten lassen sich unter <Link zu="/admin/loeschen">Daten löschen</Link> entfernen.</> : null;
+  return <>
+    <p>Füllt das System mit zwei erfundenen Wochen Zeltlager, um es anderen zu zeigen: rund 100 Einsätze und 400 Patienten, von der Anreise über Hitzetage, Gewitternacht und Magen-Darm-Welle bis zum Abbau. Ein paar Einsätze und Patienten laufen gerade.</p>
+    {gesperrt && <div className="hinweis">{gesperrt}</div>}
+    {t ? <>
+      <p><b>Testdaten sind aktiv.</b> Sie zeigen {tag(t.erster)} bis {tag(t.letzter)}, zurzeit {bestand.einsaetze} Einsätze und {bestand.patienten} Patienten. Gelöscht werden sie automatisch am {tag(beginn)} um 00:00 Uhr.</p>
+      <p>Vor einer Vorführung auffrischen: Dann reichen sie wieder bis jetzt, und die Wartezeiten stimmen.</p>
+      <div className="zeile"><button className="haupt" disabled={laeuft || Boolean(gesperrt)} onClick={() => confirm('Testdaten neu erzeugen? Was seither erfasst wurde, geht verloren.') && los('testdatenAktivieren', 'Testdaten aufgefrischt.')}>{laeuft ? 'Einen Moment …' : 'Auf jetzt auffrischen'}</button>
+        <button disabled={laeuft} onClick={() => confirm('Testdaten entfernen? Auch alles, was seither erfasst wurde, wird gelöscht.') && los('testdatenEntfernen', 'Testdaten entfernt.')}>Testdaten entfernen</button></div></>
+      : <button className="haupt" disabled={laeuft || Boolean(gesperrt)} onClick={() => los('testdatenAktivieren', 'Testdaten aktiviert.')}>{laeuft ? 'Einen Moment …' : 'Testdaten aktivieren'}</button>}
+    <h3>Gut zu wissen</h3>
+    <ul>
+      <li>Solange Testdaten aktiv sind, steht auf jeder Seite ein Hinweis, auch auf Ausdrucken.</li>
+      <li>Alles, was in dieser Zeit erfasst wird, gehört dazu und wird mit gelöscht. Echte Notfälle also nicht hier erfassen.</li>
+      <li>Einstellungen, eigene Einheiten und Räume bleiben. Fehlen Einheiten, Räume oder Medikamente, kommen für die Testdaten welche dazu und gehen mit ihnen wieder.</li>
+      <li>Behandlungen und Medikamente sind erfundene Beispiele, keine Anleitung.</li></ul>
+  </>;
+}
+
 const VITALTYP = { zahl: 'Zahl', blutdruck: 'Zwei Zahlen (z.B. 120 / 80)', text: 'Freitext' };
 function Vitalwerte({ d, tue }) {
   return <>
@@ -367,7 +409,7 @@ function Loeschen({ tue }) {
     if (r) dispatchEvent(new Event('logo'));
   };
   if (!code) return <form className="loeschen" onSubmit={async (ev) => { ev.preventDefault(); setCode(await tue('loeschcode', { umfang }, '')); }}>
-    <p>Löscht Daten endgültig, zum Beispiel nach einer Übung. Vorher eine Sicherung der Datenbank anlegen, falls etwas aufbewahrt werden muss.</p>
+    <p>Löscht Daten endgültig, zum Beispiel nach einer Übung. Vorher eine Sicherung der Datenbank anlegen, falls etwas aufbewahrt werden muss. Auch Tagesrapport und Gesamtstatistik sind danach leer, also zuerst als PDF speichern.</p>
     {Object.entries(UMFANG).map(([k, [name, text]]) => <label key={k} className="umfang">
       <input type="radio" name="umfang" checked={umfang === k} onChange={() => setUmfang(k)} /><span><b>{name}</b><small>{text}</small></span></label>)}
     <button>Weiter …</button>

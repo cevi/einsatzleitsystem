@@ -5,7 +5,7 @@
 |---|---|---|---|---|
 | Notrufe sehen, Einsätze führen, Einheiten disponieren | ja | nur sehen | nein | nein |
 | Einsatzjournal lesen und schreiben | ja | nur lesen | nein | nein, Änderungen an Stammdaten werden eingetragen |
-| Wallboard und Tagesrapport | ja | ja | nein | nein |
+| Wallboard, Tagesrapport und Gesamtstatistik | ja | ja | nein | nein |
 | Patient anmelden (Einsatznummer, Stichwort, Ersteinschätzung) | ja, Einschätzung danach nicht mehr lesbar | nein | sieht Anmeldung | nein |
 | Patienten, Behandlungsprotokolle, Fotos und Dokumente | nein | nein | ja | nein |
 | Personendaten zum Armband | nein | nein | ja | nein |
@@ -75,6 +75,11 @@ Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), B
 - **Armband am Smartphone:** Direkt im Browser nur mit Chrome auf Android und nur über HTTPS (Web NFC). Safari auf dem iPhone kann es nicht, dort wählt man die Person aus der Liste.
 - **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Behandlung», «Entlassen».
 
+## Mehrere Notrufe zum selben Ereignis
+Ein Notruf lässt sich dem geöffneten, laufenden Einsatz zuordnen («Gehört zu E-0012 Sturz»). Er bleibt dort mit Telefon, Antworten und Standort sichtbar, das Journal hält Telefon und Antworten fest.
+Solange der Einsatz läuft, macht «Rückgängig» die Zuordnung ungeschehen: Der Notruf ist wieder offen und klingelt, auch an stumm geschalteten Arbeitsplätzen. Beide Schritte stehen im Journal. Der Notruf, mit dem ein Einsatz eröffnet wurde, lässt sich nicht lösen.
+Meldet conveniat zu einem zugeordneten Notruf noch etwas, steht es als Nachtrag im Journal und beim Notruf. Den Einsatz auf der Karte setzt nur der Notruf, mit dem er eröffnet wurde: Ein Irrtum lässt sich so ohne Rest rückgängig machen.
+
 ## Alarmton
 Neue Notrufe klingeln in der EZ sofort und danach alle 9 Sekunden, bis sie zugeordnet oder an diesem Arbeitsplatz stumm geschaltet sind. Der Klang stammt aus conveniat-webpage.
 Browser geben Ton erst nach einem Klick frei. Solange er blockiert ist, steht oben ein Hinweis. Das Fenster der EZ muss offen bleiben.
@@ -85,6 +90,15 @@ Verlangt werden eine Bestätigung und ein Sicherheitscode zum Abtippen (5 Minute
 Das Löschen steht danach als erster Eintrag im Journal. Sicherungen der Datenbank sind nicht betroffen und müssen separat gelöscht werden.
 `einsatz.daten_loeschen` enthält die Startwerte: neue Tabellen und Startwerte dort nachführen, der Test vergleicht mit einer frischen Installation.
 
+## Testdaten
+Die Administration kann ein leeres System mit zwei erfundenen Wochen Zeltlager füllen (`/admin/testdaten`), um es anderen zu zeigen. Die Geschichte steht in `lib/lagergeschichte.js`, `lib/testdaten.js` macht daraus Einsätze und Patienten bis zur aktuellen Uhrzeit. Fester Zufall, darum ähnelt sich der Ablauf jedes Mal. Quartiere und Orte sind vom Lagerplan abgelesen: ändert er sich, `ORTE` und `HOEFE` nachführen.
+- **Nur vor dem Beginn:** Ohne Beginn unter «Veranstaltung» oder ab diesem Tag lehnt die Datenbank Testdaten ab (`core.testdaten_anlegen`), nicht nur die Oberfläche.
+- **Nur in einem leeren System:** Gibt es schon Einsätze, Notrufe oder Patienten, entstehen keine Testdaten. Darum kann das automatische Löschen nichts treffen, was vorher da war.
+- **Löschen am Beginn:** Ab 00:00 Uhr Schweizer Zeit löscht die erste Anfrage die Testdaten, bevor sie etwas liest oder speichert. Der Health-Check fragt alle 10 Sekunden, es muss niemand angemeldet sein. War der Server aus, geschieht es beim nächsten Start.
+- **Mit gelöscht** wird alles, was während der Testdaten erfasst wurde, dazu die Einheiten, Räume, Armbänder und Medikamente, die nur für sie entstanden. Frühere Journaleinträge und Änderungen der Administration bleiben. Darauf weist jede Seite hin, auch gedruckt.
+- Neue Tabellen mit Einsatz- oder Patientendaten auch in den Testdaten berücksichtigen.
+- Bestehende Sicherungen enthalten die Testdaten weiterhin. `TESTDATEN=1` und `db/testdaten.sql` sind etwas anderes: ein paar Einheiten und Armbänder beim ersten Start.
+
 ## Journal
 Die Einsatzzentrale lädt nur die sichtbare Seite (20, 30 oder 50 Einträge). Ab Seite 2 bleibt der Stand fest, neue Einträge werden gemeldet statt die Zeilen zu verschieben.
 Einträge der Administration sind ausgeblendet und lassen sich einblenden. Das Kennzeichen berechnet die Datenbank, von Hand geschriebene Einträge bleiben immer sichtbar.
@@ -93,7 +107,11 @@ Einträge der Administration sind ausgeblendet und lassen sich einblenden. Das K
 Wallboard (`/wallboard`) und Tagesrapport (`/rapport`) zeigen dieselben Zahlen aus `lib/statistik.js`, für Einsatzzentrale und Leitung. Ein Tag dauert von 00:00 bis 24:00 Uhr Schweizer Zeit.
 - Ein Einsatz mit mehreren Einheitstypen zählt bei jedem Typ. Der Typ wird beim Disponieren festgehalten und bleibt nach dem Löschen einer Einheit erhalten.
 - «Bis zur Disposition» ist der Median von der Eröffnung bis zur ersten disponierten Einheit, nicht bis zum Eintreffen am Einsatzort.
-- Aus dem Notfallzentrum kommen nur Anzahlen (`core.notfallzentrum_zahlen`), ohne Namen, Diagnosen und Entlassungsgründe.
+- Aus dem Notfallzentrum kommen nur Anzahlen und Zeiten, ohne Namen, Diagnosen und Gründe des Besuchs. Das Wallboard erhält die Belegung (`core.notfallzentrum_zahlen`), nur der Rapport dazu Sichtung, Belegung, Aufenthaltsdauer und Entlassungen nach Grund (`core.notfallzentrum_bericht`).
+- Eckdaten stehen pro Besuch in `medizin.aufnahme` und bleiben, wenn ein Fall wieder aufgeht. Frühere Rapporte ändern sich dadurch nicht. Eine Anmeldung zu jemandem, der schon da ist, zählt nicht als neuer Besuch.
+- Die Wartezeit dauert von der Aufnahme bis zum ersten Behandlungsplatz. Verglichen wird sie mit der Stufe bei Beginn der Behandlung, «im Ziel» gilt bis zum Ende der letzten Minute.
+- `aufnahme.belegt` hält fest, wann ein Behandlungsplatz belegt war. Daraus stammen die höchste Belegung und der Beginn der Behandlung.
+- Die Gesamtstatistik (`/rapport/gesamt`) zeigt dieselben Zahlen über die ganze Veranstaltung. Beginn und Ende (ganze Tage, höchstens 60) stehen in `einsatz.einstellung` und werden in der Administration gesetzt. Sie rechnet immer aus den vorhandenen Daten: vor dem Löschen als PDF speichern.
 - Stichwort und Ort sind Freitext und erscheinen auf Wallboard und Rapport: dort keine Namen von Betroffenen erfassen.
 
 ## Rollen aus der Cevi.DB
