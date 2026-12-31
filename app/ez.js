@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { PRIOS, einsatzId } from '../lib/konstanten.js';
 import { nummer } from '../lib/adressen.js';
+import { rufnummer } from '../lib/telefon.js';
 import { gehe } from './adresse.js';
+import { Anrufe, AnrufeZumEinsatz, AnrufeZumNotruf, ziele } from './anrufe.js';
 import { felder, uhr, useDaten } from './daten.js';
 import { Blaettern, Journal } from './journal.js';
 import { Icon } from './lucide.js';
@@ -15,7 +17,7 @@ const adresseZu = (id) => (id ? `/einsatzzentrale/${id}` : '/einsatzzentrale');
 export default function EZ({ nurLesen, nr }) {
   const [d, tue, meldung, laden] = useDaten('ez/lage');
   const e = d?.einsaetze.find((x) => x.id === nr), wahl = e?.id ?? null;
-  const [maske, setMaske] = useState(null); // { notruf } solange die Maske offen ist
+  const [maske, setMaske] = useState(null); // { notruf } oder { anruf } solange die Maske offen ist
   const ton = useAlarm(d?.notrufe, !nurLesen);
   const [anmelden, setAnmelden] = useState(false);
   const [zuSeite, setZuSeite] = useState(1);
@@ -56,7 +58,7 @@ export default function EZ({ nurLesen, nr }) {
   return (<>
     {meldung && <div className="fehler" role="alert">{meldung}</div>}
     {ton.gesperrt && <div className="hinweis tonsperre" role="alert"><Icon name="volume-off" /> Der Browser blockiert den Alarmton. <button onClick={ton.testen}>Ton einschalten</button></div>}
-    {maske && <Einsatzmaske d={d} notruf={maske.notruf} onZu={() => setMaske(null)} onFertig={async (id) => { setMaske(null); await laden(); waehle(id); }} />}
+    {maske && <Einsatzmaske d={d} notruf={maske.notruf} anruf={maske.anruf} onZu={() => setMaske(null)} onFertig={async (id) => { setMaske(null); await laden(); waehle(id); }} />}
     <main>
       <div>
         {!nurLesen && <button className="neuer-einsatz" onClick={() => setMaske({})}><Icon name="plus" /> Neuer Einsatz <kbd>N</kbd></button>}
@@ -65,11 +67,12 @@ export default function EZ({ nurLesen, nr }) {
             : <button title="Alarmton testen" aria-label="Alarmton testen" onClick={ton.testen}><Icon name="volume-2" /></button>)}</div>
           {d.notrufe.map((n) => <div key={n.id} className="karte notruf">
             <b>{n.name}</b> · {uhr(n.eingang)}<br />{n.fallnummer} {n.telefon}<br />{n.text}
-            <Standort n={n} />
+            <Standort n={n} /><AnrufeZumNotruf d={d} n={n} />
             {!nurLesen && <div className="zeile"><button className="haupt" onClick={() => setMaske({ notruf: n })}>Einsatz eröffnen</button>
-              {offen && <button onClick={() => tue('ez/notrufZuordnen', { notrufId: n.id, einsatzId: e.id })}>Gehört zu {einsatzId(e.id)} {e.stichwort}</button>}</div>}
+              {ziele(d, rufnummer(n.telefon), offen && e).map((x) => <button key={x.id} onClick={() => tue('ez/notrufZuordnen', { notrufId: n.id, einsatzId: x.id })}>Gehört zu {einsatzId(x.id)} {x.stichwort}</button>)}</div>}
           </div>)}
         </section>
+        <Anrufe d={d} offen={offen && e} nurLesen={nurLesen} tue={tue} waehle={waehle} eroeffne={(anruf) => setMaske({ anruf })} />
         <section><h2>Laufende Einsätze ({laufend.length})</h2>{laufend.map(karte)}</section>
         {zu.length > 0 && <section><details><summary>Abgeschlossene Einsätze ({zu.length})</summary>
           {zu.slice((zuSeite - 1) * 20, zuSeite * 20).map(karte)}<Blaettern name="Abgeschlossene Einsätze blättern" seite={zuSeite} seiten={Math.ceil(zu.length / 20)} onSeite={setZuSeite} /></details></section>}
@@ -87,6 +90,7 @@ export default function EZ({ nurLesen, nr }) {
               <Standort n={n} />
               {offen && !nurLesen && <div className="zeile"><button title="Der Notruf kommt zurück in die Liste und klingelt wieder" onClick={() => tue('ez/notrufLoesen', { notrufId: n.id, einsatzId: e.id })}><Icon name="undo-2" /> Rückgängig</button></div>}
             </div>)}</div>}
+          <AnrufeZumEinsatz d={d} e={e} nurLesen={nurLesen} tue={tue} />
           {offen && !nurLesen && <div className="zeile">
             <button aria-expanded={anmelden} onClick={() => setAnmelden(!anmelden)}>Patient beim Notfallzentrum anmelden …</button>
             <form onSubmit={(ev) => tue('ez/abschliessen', { ...felder(ev), einsatzId: e.id })}>

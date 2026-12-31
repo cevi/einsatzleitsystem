@@ -214,6 +214,7 @@ dunkler Ansicht und, für Einsatzzentrale und Leitung, Wallboard und Tagesrappor
 | Route | Zweck |
 |---|---|
 | `POST /api/v1/notrufe` | Nimmt Notrufe entgegen, mit `NOTRUF_API_TOKEN` als Bearer-Token |
+| `GET /api/v1/anrufe/<Ereignis>` | Meldungen der Tischtelefone, siehe [Snom-Telefone anbinden](docs/SNOM.md) |
 | `GET /api/status` | Prüft die Verbindung zur Datenbank, dient als Healthcheck |
 
 Die Anbindung an [conveniat-webpage](https://github.com/cevi/conveniat-webpage) ist im

@@ -12,6 +12,7 @@ import { deflateRawSync } from 'node:zlib';
 import { aktualisiere, lies } from '../lib/arzneimittel.js';
 import { feldzeit } from '../lib/zeit.js';
 import { liesMesswerte, liesStationen, messwerte, prognose, station, stationen } from '../lib/wetter.js';
+import { anzeige, meldeadresse, rufnummer, anrufstand, findeAnruf, kennungAus, melde } from '../lib/telefon.js';
 import { beaufort, himmelsrichtung, windstufe } from '../lib/wind.js';
 
 process.env.SESSION_SECRET ??= 'nur-lokal'; // wie in docker-compose.yml
@@ -22,7 +23,7 @@ async function call(pfad, { cookie, body, token } = {}) {
     headers: { ...(body && { 'content-type': 'application/json' }), ...(cookie && { cookie }), ...(token && { authorization: `Bearer ${token}` }) },
     body: body && JSON.stringify(body),
   });
-  return { status: res.status, data: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] };
+  return { status: res.status, data: res.status === 204 ? {} : await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] };
 }
 const sitzungAus = (res) => res.headers.getSetCookie().find((c) => c.startsWith('els=')).split(';')[0];
 let n = 0;
@@ -235,7 +236,7 @@ for (const [b, felder] of Object.entries(EIGENE)) {
   ok([data.bereiche, Object.keys(data).filter((k) => k !== 'bereiche').sort(), (await Promise.all(fremde.map((a) => verwalte(a, {}, cookie)))).filter((s) => s !== 403), fremde.length > 15], [[b], felder, [], true], `Administration nur «${b}»: sieht und ändert nichts anderes`);
 }
 const teilAdmin = await nurBereich('einsatzmittel', 'einsatzfuehrung');
-ok([await verwalte('typSpeichern', { name: 'Teiltyp', icon: 'users' }, teilAdmin), await verwalte('stichwortSpeichern', { name: 'Teilstichwort' }, teilAdmin), await verwalte('raumtypSpeichern', { name: 'Teilraum', icon: 'users' }, teilAdmin), await verwalte('zuordnungSpeichern', { ...admingruppe, system: 'on' }, teilAdmin)], [200, 200, 403, 403], 'Mehrere Bereiche zusammen, ohne Vollzugriff keine Rollenvergabe');
+ok([await verwalte('typSpeichern', { name: 'Teiltyp', icon: 'users' }, teilAdmin), await verwalte('stichwortSpeichern', { name: 'Teilstichwort' }, teilAdmin), await verwalte('raumtypSpeichern', { name: 'Teilraum', icon: 'users' }, teilAdmin), await verwalte('zuordnungSpeichern', { ...admingruppe, system: 'on' }, teilAdmin), await verwalte('telefonSpeichern', { name: 'Teilplatz' }, teilAdmin)], [200, 200, 403, 403, 403], 'Mehrere Bereiche zusammen, ohne Vollzugriff keine Rollenvergabe und keine Telefone');
 const teilStamm = await stamm();
 await verwalte('typLoeschen', { id: teilStamm.typen.find((t) => t.name === 'Teiltyp').id }); await verwalte('stichwortLoeschen', { id: teilStamm.stichwoerter.find((s) => s.name === 'Teilstichwort').id });
 const signiert = (inhalt) => `els=${signieren('sitzung', inhalt, 600)}`;
@@ -275,10 +276,111 @@ ok(await db('els_leitung', 'leitung_dev', 'SELECT einsatz.daten_loeschen(false)'
 const lageLeitung = (await call('ez/lage', { cookie: leitung })).data;
 ok([lageLeitung.rolle, (await journalVon(leitung)).length], ['leitung', (await lageEz()).journal.length], 'Leitung liest Lage und Journal');
 const versuche = [];
-for (const aktion of ['einsatzNeu', 'journal', 'status', 'disponieren', 'abschliessen', 'standort', 'patientAnmelden', 'notrufZuordnen', 'notrufLoesen'])
+for (const aktion of ['einsatzNeu', 'journal', 'status', 'disponieren', 'abschliessen', 'standort', 'patientAnmelden', 'notrufZuordnen', 'notrufLoesen', 'anrufZuordnen', 'anrufLoesen', 'anrufErledigen'])
   versuche.push((await call(`ez/${aktion}`, { cookie: leitung, body: { text: 'x', einsatzId: 1 } })).status);
 ok(versuche, versuche.map(() => 403), 'Leitung kann nichts ändern');
 ok([(await call('nfz/uebersicht', { cookie: leitung })).status, (await call('admin/stammdaten', { cookie: leitung })).status], [403, 403], 'Leitung sieht weder Notfallzentrum noch Administration');
+
+// Anrufe auf die Notfallnummer
+{
+ok(['+41 79 123 45 67', 'sip:0791234567@sip.example;user=phone', '"Anna" <sip:+41791234567@x>', '0041791234567', '41791234567', '+41 (0)79 123 45 67', '079/123 45 67', '+49 30 1234', '214', 'anonymous', '', null].map(rufnummer),
+  [...Array(7).fill('0791234567'), '0049301234', '214', '', '', ''], 'Dieselbe Nummer in jeder Schreibweise erkannt');
+ok(['0791234567', '0049301234', '214', ''].map(anzeige), ['079 123 45 67', '+49301234', '214', 'Unterdrückte Nummer'], 'Nummer lesbar angezeigt');
+for (const name of ['Platz 1', 'Platz 2']) await verwalte('telefonSpeichern', { name });
+const telefone = async () => (await stamm()).telefone, [platz1, platz2] = await telefone();
+ok([platz1.schluessel.length, platz1.schluessel !== platz2.schluessel, platz1.zuletzt, meldeadresse('https://els', 'klingelt', 'x')], [24, true, null, 'https://els/api/v1/anrufe/klingelt?k=x&n=$remote&c=$call-id'], 'Jedes Telefon hat einen eigenen Schlüssel');
+const melden = async (t, ereignis, kennung, n = '') => (await call(`v1/anrufe/${ereignis}?k=${t.schluessel}&n=${n}&c=${kennung}`)).status;
+const anrufe = async () => (await lageEz()).anrufe, anrufTue = async (aktion, body) => (await call(`ez/anruf${aktion}`, { cookie: ez, body })).status;
+const zumEinsatz = async (id, muster = /Anruf/) => (await lageEz()).journal.filter((j) => j.einsatz_id === id && muster.test(j.text)).map((j) => j.text.replace(/\d\d:\d\d/, 'ZEIT'));
+const kurz = (l) => l.map((a) => [a.nummer, a.stand, a.platz, a.einsatz_id, a.automatisch]);
+ok([await melden({ schluessel: 'falsch' }, 'klingelt', 'x', '079'), await melden({ schluessel: '' }, 'klingelt', 'x', '079'), await melden(platz1, 'constructor', 'x'), (await call('v1/anrufe/klingelt', { body: { k: platz1.schluessel } })).status, (await anrufe()).length], [401, 401, 404, 404, 0], 'Nur mit gültigem Schlüssel und bekanntem Ereignis');
+ok([(await call('ez/lage', { cookie: `els=${platz1.schluessel}` })).status, JSON.stringify(await lageEz()).includes(platz1.schluessel)], [401, false], 'Der Schlüssel öffnet sonst nichts, die Einsatzzentrale sieht ihn nicht');
+await Promise.all([melden(platz1, 'klingelt', 'a1', 'sip:%2B41791110001@x;user=phone'), melden(platz2, 'klingelt', 'a2', 'sip:0791110001@x')]);
+ok(kurz(await anrufe()), [['0791110001', 'klingelt', null, null, false]], 'Zwei klingelnde Telefone ergeben einen Anruf');
+await melden(platz2, 'verpasst', 'a2'); await melden(platz1, 'verbunden', 'a1');
+ok(kurz(await anrufe()), [['0791110001', 'verbunden', 'Platz 1', null, false]], 'Hört das zweite auf zu klingeln, läuft das Gespräch weiter');
+await melden(platz1, 'klingelt', 'a1', '0791110001'); await melden(platz1, 'verbunden', 'nach-aussen');
+ok([(await anrufe()).length, Boolean((await telefone())[0].zuletzt)], [1, true], 'Doppelte Meldungen und eigene Anrufe ändern nichts');
+const vomTelefon = (await neuerEinsatz({ stichwort: 'Vom Telefon', art: HILFE }, { anrufId: (await anrufe())[0].id })).data.id;
+await melden(platz1, 'beendet', 'a1');
+ok([kurz(await anrufe()), await zumEinsatz(vomTelefon), (await neuerEinsatz({ stichwort: 'Nochmals', art: HILFE }, { anrufId: (await anrufe())[0].id })).status],
+  [[['0791110001', 'beendet', 'Platz 1', vomTelefon, false]], ['Anruf von 079 111 00 01 um ZEIT (angenommen, Platz 1) zugeordnet'], 409], 'Einsatz aus dem Anruf eröffnet, nur einmal');
+await melden(platz1, 'klingelt', 'b1', '+41791110001'); await melden(platz1, 'verpasst', 'b1');
+ok([kurz(await anrufe())[0], (await zumEinsatz(vomTelefon)).slice(1)], [['0791110001', 'verpasst', null, vomTelefon, true], ['Anruf von 079 111 00 01 um ZEIT (klingelt), gleiche Nummer, automatisch zugeordnet', 'Anruf von 079 111 00 01 nicht angenommen']], 'Ruft dieselbe Nummer nochmals an, gehört der Anruf zum laufenden Einsatz');
+const verpasst = (await anrufe())[0].id;
+ok([await anrufTue('Erledigen', { anrufId: verpasst }), await anrufTue('Erledigen', { anrufId: verpasst }), (await anrufe())[0].erledigt], [200, 409, true], 'Verpasster Anruf erledigt');
+
+const appNotruf = async (externalId, telefon) => (await call('v1/notrufe', { body: { externalId, fallnummer: externalId, name: 'App-Person', telefon }, token: 'dev-token' })).data.id;
+const app1 = await appNotruf('anruf-1', '+41 79 222 00 02');
+await melden(platz1, 'klingelt', 'c1', '0792220002'); await melden(platz1, 'verbunden', 'c1');
+ok(kurz(await anrufe())[0], ['0792220002', 'verbunden', 'Platz 1', null, false], 'Der App-Notruf wartet noch: Der Anruf bleibt bei ihm');
+const vonApp = (await neuerEinsatz({ stichwort: 'Aus der App', art: HILFE }, { notrufId: app1 })).data.id;
+ok([kurz(await anrufe())[0], await zumEinsatz(vonApp, /Anruf/)], [['0792220002', 'verbunden', 'Platz 1', vonApp, true], ['Anruf von 079 222 00 02 um ZEIT (angenommen, Platz 1), gleiche Nummer, automatisch zugeordnet']], 'Er kommt mit dem Notruf zum Einsatz');
+await melden(platz1, 'beendet', 'c1'); await melden(platz2, 'klingelt', 'c2', '0041792220002'); await melden(platz2, 'verbunden', 'c2');
+ok([kurz(await anrufe())[0], (await zumEinsatz(vonApp)).slice(1)], [['0792220002', 'verbunden', 'Platz 2', vonApp, true], ['Anruf von 079 222 00 02 um ZEIT (klingelt), gleiche Nummer, automatisch zugeordnet', 'Anruf von 079 222 00 02 angenommen']], 'Späterer Anruf zum App-Notruf steht von selbst im Journal');
+const anderes = (await anrufe())[0].id;
+ok([await anrufTue('Loesen', { anrufId: anderes, einsatzId: vomTelefon }), await anrufTue('Loesen', { anrufId: anderes, einsatzId: vonApp }), kurz(await anrufe())[0]], [409, 200, ['0792220002', 'verbunden', 'Platz 2', null, false]], 'Meldet die Person etwas anderes, lässt sich der Anruf lösen');
+const zweiter = (await neuerEinsatz({ stichwort: 'Etwas anderes', art: HILFE }, { anrufId: anderes })).data.id;
+await db('els_ez', 'ez_dev', `UPDATE einsatz.anruf SET angenommen = angenommen - interval '4 seconds' WHERE id = ${anderes}`); // das erste Gespräch läuft schon eine Weile
+await melden(platz1, 'klingelt', 'c3', '0792220002');
+ok(kurz(await anrufe())[0], ['0792220002', 'klingelt', null, null, false], 'Zwei laufende Einsätze mit derselben Nummer: Die Einsatzzentrale entscheidet');
+ok([await anrufTue('Zuordnen', { anrufId: (await anrufe())[0].id, einsatzId: zweiter }), kurz(await anrufe())[0][3]], [200, zweiter], 'Anruf von Hand zugeordnet');
+
+// Ein zugeordneter Notruf nimmt seine Anrufe wieder mit
+const app2 = await appNotruf('anruf-2', '079 333 00 03');
+await call('ez/notrufZuordnen', { cookie: ez, body: { notrufId: app2, einsatzId: zweiter } });
+await melden(platz1, 'klingelt', 'd1', '0793330003');
+const mitNotruf = (await anrufe())[0].einsatz_id;
+await call('ez/notrufLoesen', { cookie: ez, body: { notrufId: app2, einsatzId: zweiter } });
+ok([mitNotruf, kurz(await anrufe())[0]], [zweiter, ['0793330003', 'klingelt', null, null, false]], 'Wird der Notruf gelöst, geht sein Anruf mit');
+await call('ez/notrufZuordnen', { cookie: ez, body: { notrufId: app2, einsatzId: zweiter } });
+
+const irgendeine = (await lageEz()).abschlussarten[0].id;
+for (const einsatzId of [vomTelefon, vonApp, zweiter]) await call('ez/abschliessen', { cookie: ez, body: { einsatzId, abschlussartId: irgendeine } });
+await melden(platz1, 'klingelt', 'e1', '0791110001');
+ok(kurz(await anrufe())[0], ['0791110001', 'klingelt', null, null, false], 'Ist der Einsatz abgeschlossen, ist es ein neuer Anruf');
+for (let i = 0; i < 2; i++) await melden(platz1, 'klingelt', `f${i}`, 'anonymous');
+ok(kurz(await anrufe()).slice(0, 2).map((a) => a[0]), ['', ''], 'Unterdrückte Nummern am selben Telefon bleiben getrennte Anrufe');
+await melden(platz1, 'verbunden', 'e1'); await melden(platz1, 'beendet', 'e1');
+await melden(platz1, 'klingelt', 'e2', '0791110001');
+const offeneAnrufe = async () => (await anrufe()).filter((a) => !a.einsatz_id);
+ok([(await offeneAnrufe()).length, await anrufTue('Erledigen', { anrufId: (await anrufe())[0].id }), (await offeneAnrufe()).map((a) => a.nummer)], [4, 200, ['', '']], '«Kein Einsatz» erledigt alle offenen Anrufe dieser Nummer');
+for (const a of await offeneAnrufe()) await anrufTue('Erledigen', { anrufId: a.id });
+ok([(await offeneAnrufe()).length, (await lageEz()).journal.at(-1).text.replace(/\d\d:\d\d/, 'ZEIT')], [0, 'Anruf von Unterdrückte Nummer um ZEIT (klingelt): kein Einsatz'], 'Das Journal hält auch Irrläufer fest');
+// Warteschlaufe: Beide Telefone klingeln gleichzeitig, nimmt niemand ab, nach einer Pause nochmals mit neuer Kennung
+const beide = (ereignis, runde, n) => Promise.all([platz1, platz2].map((t, i) => melden(t, ereignis, `${runde}-${i}`, n)));
+for (const [n, name] of [['0794440004', 'mit Nummer'], ['anonymous', 'ohne Nummer']]) {
+  for (const r of ['r1', 'r2', 'r3']) { await beide('klingelt', n + r, n); await beide('verpasst', n + r, n); }
+  await beide('klingelt', `${n}r4`, n); await melden(platz2, 'verbunden', `${n}r4-1`); await melden(platz1, 'verpasst', `${n}r4-0`);
+  ok(kurz(await offeneAnrufe()), [[rufnummer(n), 'verbunden', 'Platz 2', null, false]], `Warteschlaufe ${name}: Vier Runden an zwei Telefonen sind ein Anruf`);
+  await melden(platz1, 'klingelt', `${n}s1`, n === 'anonymous' ? n : '0795550005');
+  ok((await offeneAnrufe()).map((a) => a.stand), ['klingelt', 'verbunden'], `Warteschlaufe ${name}: Rückt sofort die nächste Person nach, ist es ein weiterer Anruf`);
+  await melden(platz1, 'verpasst', `${n}s1`); await melden(platz2, 'beendet', `${n}r4-1`);
+  while ((await offeneAnrufe()).length) await anrufTue('Erledigen', { anrufId: (await offeneAnrufe())[0].id });
+}
+await beide('klingelt', 'k1', '0796660006'); await beide('verpasst', 'k1'); await anrufTue('Erledigen', { anrufId: (await offeneAnrufe())[0].id }); await beide('klingelt', 'k2', '0796660006');
+ok(kurz(await offeneAnrufe()), [['0796660006', 'klingelt', null, null, false]], 'Klingelt es nach «Kein Einsatz» wieder, erscheint der Anruf wieder, einmal');
+const schlaufe = (await neuerEinsatz({ stichwort: 'Schlaufe', art: HILFE }, { anrufId: (await offeneAnrufe())[0].id })).data.id;
+for (const r of ['k2', 'k3', 'k4']) { if (r !== 'k2') await beide('klingelt', r, '0796660006'); await beide('verpasst', r); }
+await beide('klingelt', 'k5', '0796660006'); await melden(platz1, 'verbunden', 'k5-0');
+ok(await zumEinsatz(schlaufe), ['Anruf von 079 666 00 06 um ZEIT (klingelt) zugeordnet', 'Anruf von 079 666 00 06 nicht angenommen', 'Anruf von 079 666 00 06 angenommen'], 'Das Journal wiederholt die Runden nicht');
+await call('ez/abschliessen', { cookie: ez, body: { einsatzId: schlaufe, abschlussartId: irgendeine } });
+const ablauf = (nummer, ereignisse) => { const l = [];
+  for (const [s, telefon, ereignis, kennung] of ereignisse) { const zeit = new Date(s * 1000), m = { telefon, name: `Platz ${telefon}`, ereignis, nummer, kennung: kennungAus(kennung) }, alt = findeAnruf(l, m, zeit);
+    if (alt) l[l.indexOf(alt)] = melde(alt, m, zeit); else if (ereignis === 'klingelt') l.unshift(melde(undefined, m, zeit)); }
+  return l.map((a) => anrufstand(a, new Date(ereignisse.at(-1)[0] * 1000))); };
+ok([
+  ablauf('079', [[0, 1, 'klingelt', 'a'], [0, 2, 'klingelt', 'b'], [30, 1, 'klingelt', 'c'], [30, 2, 'klingelt', 'd'], [35, 1, 'verbunden', 'c']]),
+  ablauf('079', [[0, 1, 'klingelt', 'a'], [70, 2, 'klingelt', 'b'], [150, 2, 'klingelt', 'b']]),
+  ablauf('079', [[0, 1, 'klingelt', 'a'], [0, 2, 'klingelt', 'b'], [20, 1, 'verpasst', 'a'], [21, 1, 'klingelt', 'c'], [22, 2, 'verpasst', 'b']]),
+  ablauf('079', [[0, 1, 'klingelt', '$call-id'], [0, 2, 'klingelt', '$call-id'], [5, 1, 'verbunden', '$call-id'], [5, 2, 'verpasst', '$call-id'], [60, 1, 'beendet', '$call-id']]),
+  ablauf('079', [[0, 1, 'klingelt', 'a'], [20, 1, 'verpasst', 'a'], [51, 1, 'klingelt', 'b']]),
+  ablauf('', [[0, 1, 'klingelt', 'a'], [6, 2, 'klingelt', 'b']]),
+  ablauf('079', [[0, 1, 'klingelt', 'a'], [0, 2, 'klingelt', 'b'], [130, 1, 'klingelt', 'a']]),
+], [['verbunden'], ['klingelt'], ['klingelt'], ['beendet'], ['klingelt', 'verpasst'], ['klingelt', 'klingelt'], ['verpasst']], 'Fehlende, verspätete und unvollständige Meldungen der Warteschlaufe');
+ok([await verwalte('telefonSchluessel', { id: platz1.id }), await melden(platz1, 'klingelt', 'g', '079'), (await telefone())[0].zuletzt], [200, 401, null], 'Neuer Schlüssel sperrt den alten');
+ok([await db('els_ez', 'ez_dev', "UPDATE einsatz.telefon SET schluessel='x'"), await db('els_admin', 'stamm_dev', 'SELECT * FROM einsatz.anruf'), await db('els_nfz', 'nfz_dev', 'SELECT * FROM einsatz.anruf'), await db('els_leitung', 'leitung_dev', 'SELECT * FROM einsatz.telefon'), await db('els_leitung', 'leitung_dev', 'SELECT * FROM einsatz.anruf')], ['42501', '42501', '42501', '42501', 'erlaubt'], 'DB: Anrufe sehen nur Einsatzzentrale und Leitung, Schlüssel nur die Administration');
+}
 
 // Räume im Notfallzentrum
 const nfzTue = async (aktion, body, cookie = nfz) => { const r = await call(`nfz/${aktion}`, { cookie, body }); return r.status === 200 ? 200 : [r.status, r.data.fehler]; };
