@@ -113,6 +113,28 @@ Wallboard (`/wallboard`) und Tagesrapport (`/rapport`) zeigen dieselben Zahlen a
 - Die Gesamtstatistik (`/rapport/gesamt`) zeigt dieselben Zahlen über die ganze Veranstaltung. Beginn und Ende (ganze Tage, höchstens 60) stehen in `einsatz.einstellung` und werden in der Administration gesetzt. Sie rechnet immer aus den vorhandenen Daten: vor dem Löschen als PDF speichern.
 - Stichwort und Ort sind Freitext und erscheinen auf Wallboard und Rapport: dort keine Namen von Betroffenen erfassen.
 
+## Wind
+`/wind` zeigt Messwerte, Verlauf und Prognose einer Messstation von MeteoSchweiz. Für conveniat27 ist es Ulrichen, rund 600 m vom Lagerplatz. Einsatzzentrale und Leitung öffnen die Seite über das Windsymbol in der Kopfzeile, es hat die Farbe der aktuellen Stufe. Das Wallboard hat eine eigene Kachel. Nur Einsatzzentrale und Leitung sehen ihn.
+
+| Stufe | Bedeutung | Böen (Startwert) |
+|---|---|---|
+| 1 Grün | Keine oder geringe Gefahr | unter 70 km/h |
+| 2 Gelb | Mässige Gefahr | ab 70 km/h |
+| 3 Orange | Erhebliche Gefahr | ab 90 km/h |
+| 4 Rot | Grosse Gefahr | ab 110 km/h |
+| 5 Dunkelrot | Sehr grosse Gefahr | ab 140 km/h |
+
+- **Herkunft:** Stufen, Farben und Startwerte stammen von [MeteoSchweiz](https://www.meteoschweiz.admin.ch/wetter/gefahren/erlaeuterungen-der-gefahrenstufen/wind.html). Es sind die Windspitzen für tiefe und mittlere Lagen, in den Alpen bis 1600 m ü. M. (Ulrichen: 1346 m). MeteoSchweiz nennt nur die Namen der Farben, die genauen Töne sind selbst gewählt. Die Namen stehen in `lib/wind.js`, die Farben in `app/globals.css`, die Grenzwerte in der Administration.
+- **Abweichung vom Sicherheitskonzept:** Dessen Entwurf kennt vier Stufen (Grün bis 30, Gelb bis 60, Rot bis 80, Blau über 80 km/h) und warnt damit früher. Die Werte von MeteoSchweiz gelten für die Bevölkerung allgemein, nicht für ein Zeltlager. Konzept und System müssen vor dem Lager übereinstimmen.
+- **Es zählen immer die Böen.** MeteoSchweiz stuft nach Windspitzen ein. Ein Wert, der eine Grenze genau erreicht, zählt zur höheren Stufe.
+- **Die Messung bestimmt die Stufe, nie die Prognose.** Diese liegt im Tal manchmal weit daneben: Am 31.12.2026 waren für 14 bis 15 Uhr Böen von 23 km/h vorhergesagt, gemessen wurden 50. Darum zeigt die Seite dazu den oberen Wert (90-%-Quantil).
+- **Kein frischer Wert, keine Stufe:** Nach 30 Minuten ohne Messwert ist die Stufe unbekannt, nicht Grün.
+- **Grenze:** MeteoSchweiz misst alle 10 Minuten und liefert einige Minuten später. Eine Gewitterböe kann eintreffen, bevor sie angezeigt wird. Die Anzeige ersetzt die offiziellen Unwetterwarnungen nicht und löst keinen Alarmton aus.
+- **Messstation:** Die Administration wählt sie unter «Wind» aus allen Stationen, die Mittelwind, Böen und Richtung laufend messen (Ende 2026: 151). `scripts/wind.mjs` führt die Liste täglich aus drei Dateien von MeteoSchweiz nach: Stationen, Verzeichnis der Messgrössen und Punkte der Lokalprognose. Eine neue Station liefert nach wenigen Sekunden Werte. Messwerte sind je Station gespeichert, Rapport und Statistik zeigen nur die gewählte.
+- **Abruf:** `scripts/wind.mjs` läuft neben dem Server und speichert nach `einsatz.wind` und `einsatz.windstand`. Die Prognosedateien umfassen die ganze Schweiz (gut 30 MB pro Grösse), gelesen wird nur bis zum Block der Station, rund 20 MB pro Stunde insgesamt.
+- **Löschen:** Messwerte sind keine Personendaten und bleiben auch bei «Sämtliche Daten löschen». Grenzwerte und Messstation gehen dabei auf die Startwerte zurück.
+- Die Daten stehen unter CC BY, MeteoSchweiz ist auf der Seite als Quelle genannt.
+
 ## Rollen aus der Cevi.DB
 Wie in conveniat-webpage (`CEVIDB_GROUP_*`) hängt ein Recht an einer Gruppen-ID. Zusätzlich lässt sich eine Zuordnung auf eine Rolle in der Gruppe einschränken.
 Login per OAuth (mit PKCE) gegen `/oauth/authorize` und `/oauth/token`, danach liefert `/oauth/profile` unter `roles` je `group_id`, `group_name`, `role_name` und `role_class` (Header `X-Scope: with_roles`).

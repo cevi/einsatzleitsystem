@@ -5,6 +5,7 @@ import { useDaten } from '../daten.js';
 import { Kopf } from '../kopf.js';
 import { Icon } from '../lucide.js';
 import { Saeulen, ZONE, ampel, dauer, seit, stundenwerte } from '../statistik.js';
+import { Windkachel } from '../wind.js';
 import { Zugang } from '../zugang.js';
 
 export default function Seite() {
@@ -35,6 +36,7 @@ function Wallboard() {
         <Zahl name="Laufend" wert={offen.length} zusatz={`${d.zahlen.abgeschlossen} heute abgeschlossen`} />
         <Zahl name="Offene Notrufe" wert={d.notrufe.offen} zusatz={`${d.notrufe.eingegangen} heute aus der App`} alarm={d.notrufe.offen > 0} />
         <Zahl name="Bis zur Disposition" wert={dauer(d.zahlen.bis_disposition)} zusatz="Median heute" />
+        <Windkachel />
       </div>
       <div className="kacheln">
         {d.typen.map((t) => <section key={t.name} className="typ"><h2>{t.icon && <Icon name={t.icon} />} {t.name}</h2>
