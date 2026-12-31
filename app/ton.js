@@ -44,6 +44,14 @@ export function useAlarm(notrufe, aktiv) {
     return () => { c.removeEventListener('statechange', pruefe); removeEventListener('pointerdown', entsperre); removeEventListener('keydown', entsperre); };
   }, [aktiv]);
 
+  // Kommt ein Notruf zurueck in die Liste, weil er doch nicht zum Einsatz gehoerte, klingelt er wieder
+  useEffect(() => {
+    if (!notrufe) return;
+    const da = new Set(notrufe.map((n) => n.external_id));
+    bekannt.current = new Set([...bekannt.current].filter((id) => da.has(id)));
+    setStumm((alt) => (alt.every((id) => da.has(id)) ? alt : alt.filter((id) => da.has(id))));
+  }, [notrufe]);
+
   const laut = (notrufe ?? []).filter((n) => !stumm.includes(n.external_id));
   // Laeuft bei jedem Abruf der Lage, also alle 3 Sekunden
   useEffect(() => {

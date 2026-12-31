@@ -46,7 +46,7 @@ export default function EZ({ nurLesen, nr }) {
   }, []);
   const waehle = (id) => { gehe(adresseZu(id)); kanal.current.postMessage({ wahl: id }); };
   if (!d) return <p>{meldung || 'Lade …'}</p>;
-  const offen = e && !e.geschlossen;
+  const offen = e && !e.geschlossen, weitere = d.weitereNotrufe.filter((n) => n.einsatz_id === wahl);
   const art = (x) => d.arten.find((a) => a.id === x.art_id);
   const laufend = d.einsaetze.filter((x) => !x.geschlossen), zu = d.einsaetze.filter((x) => x.geschlossen);
   const karte = (x) => <div key={x.id} className={`karte klick p${x.prio} ${x.geschlossen ? 'zu' : ''} ${x.id === wahl ? 'wahl' : ''}`} onClick={() => waehle(x.id)}>
@@ -65,9 +65,9 @@ export default function EZ({ nurLesen, nr }) {
             : <button title="Alarmton testen" aria-label="Alarmton testen" onClick={ton.testen}><Icon name="volume-2" /></button>)}</div>
           {d.notrufe.map((n) => <div key={n.id} className="karte notruf">
             <b>{n.name}</b> · {uhr(n.eingang)}<br />{n.fallnummer} {n.telefon}<br />{n.text}
-            {n.lat != null && <div><a href={`https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lng}#map=18/${n.lat}/${n.lng}`} target="_blank" rel="noreferrer">Standort</a> {n.genauigkeit_m ? `±${Math.round(n.genauigkeit_m)} m` : '(Genauigkeit unbekannt)'}</div>}
+            <Standort n={n} />
             {!nurLesen && <div className="zeile"><button className="haupt" onClick={() => setMaske({ notruf: n })}>Einsatz eröffnen</button>
-              {offen && <button onClick={() => tue('ez/notrufZuordnen', { notrufId: n.id, einsatzId: e.id })}>zu {einsatzId(e.id)}</button>}</div>}
+              {offen && <button onClick={() => tue('ez/notrufZuordnen', { notrufId: n.id, einsatzId: e.id })}>Gehört zu {einsatzId(e.id)} {e.stichwort}</button>}</div>}
           </div>)}
         </section>
         <section><h2>Laufende Einsätze ({laufend.length})</h2>{laufend.map(karte)}</section>
@@ -81,6 +81,12 @@ export default function EZ({ nurLesen, nr }) {
           {e.geschlossen && <p>Abgeschlossen {uhr(e.geschlossen)}: {d.abschlussarten.find((a) => a.id === e.abschlussart_id)?.name}</p>}
           <dl><dt>Art</dt><dd>{art(e) && <><Icon name={art(e).icon} farbe={art(e).farbe} /> {art(e).name}, </>}{PRIOS[e.prio]}</dd>{e.ort && <><dt>Ort</dt><dd>{e.ort}</dd></>}
             {e.angaben.map((a, i) => <div key={i}><dt>{a.bezeichnung}</dt><dd>{a.wert}</dd></div>)}</dl>
+          {weitere.length > 0 && <div className="weitere-notrufe"><h3>Weitere Notrufe zu diesem Einsatz ({weitere.length})</h3>
+            {weitere.map((n) => <div key={n.id} className="karte notruf">
+              <b>{n.name}</b> · {uhr(n.eingang)} · {[n.fallnummer, n.telefon].filter(Boolean).join(' · ')}{n.text && <><br />{n.text}</>}
+              <Standort n={n} />
+              {offen && !nurLesen && <div className="zeile"><button title="Der Notruf kommt zurück in die Liste und klingelt wieder" onClick={() => tue('ez/notrufLoesen', { notrufId: n.id, einsatzId: e.id })}><Icon name="undo-2" /> Rückgängig</button></div>}
+            </div>)}</div>}
           {offen && !nurLesen && <div className="zeile">
             <button aria-expanded={anmelden} onClick={() => setAnmelden(!anmelden)}>Patient beim Notfallzentrum anmelden …</button>
             <form onSubmit={(ev) => tue('ez/abschliessen', { ...felder(ev), einsatzId: e.id })}>
@@ -111,6 +117,8 @@ export default function EZ({ nurLesen, nr }) {
     </main>
   </>);
 }
+
+const Standort = ({ n }) => n.lat != null && <div><a href={`https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lng}#map=18/${n.lat}/${n.lng}`} target="_blank" rel="noreferrer">Standort</a> {n.genauigkeit_m ? `±${Math.round(n.genauigkeit_m)} m` : '(Genauigkeit unbekannt)'}</div>;
 
 /** Der gewaehlte Einsatz ist vorgeschlagen. Er bleibt waehlbar, auch wenn er inzwischen abgeschlossen wurde (Nachtrag). */
 function JournalEingabe({ d, start, laufend, tue }) {
