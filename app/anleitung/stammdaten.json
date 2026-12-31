@@ -70,5 +70,6 @@
   {"id":5,"name":"Sauerstoffsättigung","typ":"zahl","einheit":"%","min":0,"max":100,"aktiv":true,"position":5},
   {"id":6,"name":"Bemerkung","typ":"text","einheit":"","min":null,"max":null,"aktiv":true,"position":6}],
 "testdaten": null,
-"einstellung": {"status_disposition":3,"status_abschluss":1}
+"einstellung": {"status_disposition":3,"status_abschluss":1,"wind_ab2":70,"wind_ab3":90,"wind_ab4":110,"wind_ab5":140,"messstation":"ULR"},
+"messstationen": [{"kuerzel":"DAV","name":"Davos","kanton":"GR","hoehe":1594,"lage":"Südosthang","ost":2783519,"nord":1187459,"punkt":26},{"kuerzel":"ULR","name":"Ulrichen","kanton":"VS","hoehe":1346,"lage":"Ebene","ost":2666748,"nord":1150767,"punkt":45},{"kuerzel":"ZER","name":"Zermatt","kanton":"VS","hoehe":1638,"lage":"Westhang","ost":2624298,"nord":1097574,"punkt":41}]
 }

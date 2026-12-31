@@ -50,4 +50,13 @@ if [ "$ARZNEIMITTEL_ABGLEICH" != 0 ]; then
   ) &
 fi
 
+# Wind von MeteoSchweiz, auf dieselbe Weise neben dem Server
+if [ "$WIND_ABGLEICH" != 0 ]; then
+  (
+    set +e
+    echo 1000 > /proc/self/oom_score_adj
+    while :; do nice -n 10 node scripts/wind.mjs; sleep 60; done
+  ) &
+fi
+
 exec node server.js

@@ -235,3 +235,31 @@ main.zwei.apotheke { grid-template-columns: 380px minmax(0, 1fr); align-items: s
 
 /* Verbindung zu conveniat */
 .verbindung { margin: 0 0 8px; font-size: 13px; color: var(--leise); } .unterbruch { border-radius: 6px; margin: 0 0 8px; }
+
+/* Wind: Farben der Gefahrenstufen von MeteoSchweiz. --stufe faerbt Flaechen mit Schrift (--auf), --stufenlinie Saeulen und Linien vor der Grundflaeche */
+.stufe-0 { --stufe: var(--rand-stark); --auf: var(--text); --stufenlinie: var(--rand-stark); }
+.stufe-1 { --stufe: #1f7a4d; --auf: #fff; --stufenlinie: #1f7a4d; } .stufe-2 { --stufe: #f5c21b; --auf: #1c1e21; --stufenlinie: #d9a400; }
+.stufe-3 { --stufe: #f08200; --auf: #1c1e21; --stufenlinie: #e87400; } .stufe-4 { --stufe: #d3202a; --auf: #fff; --stufenlinie: #d3202a; } .stufe-5 { --stufe: #7a0f1c; --auf: #fff; --stufenlinie: #7a0f1c; }
+:root[data-ansicht=dunkel] .stufe-1 { --stufenlinie: #35a56b; } :root[data-ansicht=dunkel] .stufe-2 { --stufenlinie: #f5c21b; }
+:root[data-ansicht=dunkel] .stufe-3 { --stufenlinie: #f08200; } :root[data-ansicht=dunkel] .stufe-4 { --stufenlinie: #f0434d; } :root[data-ansicht=dunkel] .stufe-5 { --stufenlinie: #b01f38; }
+.windkachel, .windjetzt { background: var(--stufe); color: var(--auf); } :is(.windkachel, .windjetzt) h2 { color: inherit; } :is(.windkachel, .windjetzt) p { margin: 2px 0 0; }
+:is(.windkachel, .windjetzt).stufe-0 { background: var(--flaeche); border: 2px dashed var(--rand-stark); }
+.windknopf { background: var(--stufe); border-color: var(--stufe); color: var(--auf); } .windknopf.stufe-0 { background: var(--flaeche); border: 1px dashed var(--rand-stark); } .windwert b { font-size: 30px; line-height: 1.15; font-variant-numeric: tabular-nums; } .wallboard .windwert b { font-size: 2.6em; }
+.windpfeil { display: inline-block; }
+.stufennummer { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 1.9em; height: 1.9em; border-radius: 6px; background: var(--stufe); color: var(--auf); font-weight: 700; }
+.stufenliste { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--rand); border-radius: 8px; overflow: hidden; max-width: 420px; }
+.stufenliste li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; } .stufenliste li + li { border-top: 1px solid var(--rand); } .stufenliste li > span:nth-child(2) { flex: 1; } .stufenliste small { display: block; color: var(--leise); }
+.stufenliste .aktuell { background: var(--gewaehlt); }
+.windseite main.blatt > section { margin-top: 12px; } .windoben { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr; gap: 12px; } .windoben section { margin: 0; } @media (max-width: 900px) { .windoben { grid-template-columns: 1fr; } }
+.windjetzt .windstufe { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; } .windjetzt .stufennummer { background: var(--auf); color: var(--stufe); } .windjetzt.stufe-0 .stufennummer { color: var(--flaeche); }
+.windjetzt .windwert { margin-top: 10px; } .windjetzt .windwert b { font-size: 46px; } .windjetzt .windwert.klein b { font-size: 30px; } .windjetzt .stark { margin-top: 12px; padding-top: 8px; border-top: 1px solid currentColor; }
+.windsaeulen { padding-right: 68px; } .windsaeulen .plot { min-height: 190px; } .windsaeulen .saeule { background: var(--stufenlinie); max-width: 34px; } .windsaeulen .band { justify-content: center; }
+.grenze { position: absolute; left: 0; right: 0; border-bottom: 2px dashed var(--stufenlinie); } .grenze span { position: absolute; left: 100%; bottom: -.7em; font-size: 12px; color: var(--leise); padding-left: 6px; white-space: nowrap; }
+.windsaeulen .mittel { position: absolute; width: min(100% - 2px, 34px); height: 5px; margin-bottom: -2px; background: var(--text); border: 1px solid var(--flaeche); } .windsaeulen .fuehler { position: absolute; width: 14px; border-top: 2px solid var(--leise); background: linear-gradient(var(--leise), var(--leise)) center / 2px 100% no-repeat; }
+.windsaeulen .band:nth-child(-n+4):hover::after { left: 0; translate: 0; } .windsaeulen .band:nth-last-child(-n+4):hover::after { left: auto; right: 0; translate: 0; }
+.richtungen.achse { height: 42px; } .richtungen .windpfeil, .richtungen .icon { padding: 0; } .richtungen .windpfeil { width: auto; } .richtungen .icon { width: 1.4em; font-size: 14px; color: var(--text); }
+@media (max-width: 700px) { .richtungen.achse { height: 24px; font-size: 0; } .richtungen > span { font-size: 0; } .richtungen .icon { font-size: 10px; } .richtungen > span:nth-child(even) { visibility: hidden; } }
+.windseite .blatt > .hinweis { margin-bottom: 12px; }
+.windlegende { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; color: var(--leise); margin: 6px 0 0; } .muster { display: inline-block; vertical-align: -2px; margin-right: 4px; width: 14px; height: 14px; } .muster.boe { border-radius: 3px 3px 0 0; background: linear-gradient(90deg, #1f7a4d 20%, #f5c21b 20% 40%, #f08200 40% 60%, #d3202a 60% 80%, #7a0f1c 80%); } .muster.mittel { height: 3px; vertical-align: 4px; background: var(--text); } .muster.fuehler { border-top: 2px solid var(--leise); background: linear-gradient(var(--leise), var(--leise)) center / 2px 100% no-repeat; }
+.kompass { margin: 0; text-align: center; } .kompass svg { width: 100%; max-width: 250px; } .kompass line, .kompass .rand { stroke: var(--rand-stark); fill: none; } .kompass text { fill: var(--leise); font-size: 13px; } .kompass .gross { fill: var(--text); font-size: 20px; font-weight: 700; }
+.kompass .nadel { transform-origin: 100px 100px; fill: var(--akzent); } .kompass .mitte { fill: var(--flaeche); stroke: var(--rand-stark); }

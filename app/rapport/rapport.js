@@ -6,7 +6,9 @@ import { Kopf } from '../kopf.js';
 import { Icon } from '../lucide.js';
 import { Sichtungszeichen } from '../nfz-teile.js';
 import { Balken, Saeulen, ZONE, datum, dauer, seit, stundenwerte } from '../statistik.js';
+import { kmh } from '../wind.js';
 import { Zugang } from '../zugang.js';
+import { windstufe } from '../../lib/wind.js';
 
 const verschiebe = (tag, um) => new Date(Date.parse(`${tag}T12:00:00Z`) + um * 86_400_000).toISOString().slice(0, 10);
 
@@ -59,7 +61,8 @@ function Blatt({ d, heute, gesamt }) {
     ['Noch offen', z.offen, schluss],
     ['Notrufe aus der App', d.notrufe.eingegangen, 'eingegangen'],
     ['Bis zur Disposition', dauer(z.bis_disposition), 'Median ab Eröffnung'],
-    ['Einsatzdauer', dauer(z.dauer), 'Median, abgeschlossene']];
+    ['Einsatzdauer', dauer(z.dauer), 'Median, abgeschlossene'],
+    ['Stärkste Böe', d.wind.boe ? `${kmh(d.wind.boe.boe)} km/h` : '–', d.wind.boe ? `Stufe ${windstufe(d.wind.boe.boe, d.wind.grenzen)}, ${gesamt ? 'am' : 'um'} ${new Date(d.wind.boe.zeit).toLocaleString('de-CH', { timeZone: ZONE, ...(gesamt && { day: 'numeric', month: 'numeric' }), hour: '2-digit', minute: '2-digit' })}, ${d.wind.station}` : `keine Messwerte, ${d.wind.station}`]];
   return <main className="blatt">
     <div className="titel"><h2>{gesamt ? `${datum(d.erster, { day: 'numeric', month: 'long', year: 'numeric' })} bis ${datum(d.letzter, { day: 'numeric', month: 'long', year: 'numeric' })}` : datum(d.tag)}</h2>
       <p>{gesamt ? (heute ? `Tag ${d.bisher} von ${d.tage}, Stand ${stand(d.jetzt)} Uhr` : `Ganze Veranstaltung, ${d.tage} ${d.tage === 1 ? 'Tag' : 'Tage'}`) : heute ? `Laufender Tag, Stand ${stand(d.jetzt)} Uhr` : '00:00 bis 24:00 Uhr'}</p></div>

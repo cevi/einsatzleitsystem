@@ -8,6 +8,7 @@ import { Anmeldung, useMe } from './anmeldung.js';
 import { api } from './daten.js';
 import EZ from './ez.js';
 import { Kopf } from './kopf.js';
+import { Windknopf } from './wind.js';
 import NFZ from './nfz.js';
 import { FalscheRolle, Rollenwechsel } from './zugang.js';
 
@@ -33,7 +34,7 @@ export default function Modul() {
   const hilfe = !darf ? undefined : dispatch ? me.rolle : name === 'admin' ? `admin/${unterseite ?? ''}` : `nfz/${name === 'notfallzentrum' ? 'aufnahme' : name}`;
   return (<>
     <Kopf titel={ROLLEN[me.rolle]} fenster={darf ? modul.titel : undefined} hilfe={hilfe}>
-      {dispatch && darf && <><button onClick={() => window.open('/karte', 'els-karte', 'width=1100,height=800')}>Karte öffnen</button>
+      {dispatch && darf && <><Windknopf /><button onClick={() => window.open('/karte', 'els-karte', 'width=1100,height=800')}>Karte öffnen</button>
         <button onClick={() => window.open('/wallboard', 'els-wallboard', 'width=1400,height=850')}>Wallboard</button> <button onClick={() => window.open('/rapport', 'els-rapport', 'width=1200,height=900')}>Tagesrapport</button></>}
       {me.rolle === 'nfz' && <a href="/foto" target="_blank" rel="noreferrer">Foto-Seite für Smartphones</a>} {me.name} <Rollenwechsel me={me} />
       <button onClick={async () => { await api('logout', {}); await laden(); gehe('/', true); }}>Abmelden</button></Kopf>

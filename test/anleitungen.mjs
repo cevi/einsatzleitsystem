@@ -27,7 +27,7 @@ ok(THEMEN.filter((t) => !t.titel || !t.text || !t.schritte.length || t.schritte.
 ok([new Set(THEMEN.map((t) => t.pfad)).size, ANLEITUNGEN.length], [THEMEN.length, 5], 'Jedes Thema kommt einmal vor');
 ok(FILME.filter((t) => !t.schritte.some((s) => s.tu)).map((t) => t.pfad), [], 'Jeder Film hat eine Handlung');
 ok(FILME.filter(({ film: { adresse, rolle } }) => { const [seite, unter] = teile(adresse);
-  return !passt(adresse, rolle) || (seite === 'admin' ? !adminSeiten.includes(unter) : !MODULE[seite] && !['karte', 'foto', 'uebergabe'].includes(seite)); }).map((t) => t.pfad), [], 'Jeder Film spielt auf einer Seite, die es gibt');
+  return !passt(adresse, rolle) || (seite === 'admin' ? !adminSeiten.includes(unter) : !MODULE[seite] && !['karte', 'wind', 'foto', 'uebergabe'].includes(seite)); }).map((t) => t.pfad), [], 'Jeder Film spielt auf einer Seite, die es gibt');
 ok(adminSeiten.filter((id) => !['', null, `/admin/${id}`].includes(vonFrueher(`#${id}`))), [], 'Alte Lesezeichen der Administration führen auf dieselbe Seite');
 
 await speichere(ARZNEIMITTEL, { mindestens: 1 }); // dasselbe kleine Verzeichnis wie in den Filmen
@@ -67,7 +67,7 @@ const befehle = [...[...AUSGANGSLAGE, ...FILME.flatMap((t) => t.film.vorher ?? [
   ['nfz/infusionNeu', { patientId: 5, zugang: 'i.v.', ort: 'Hand', seite: 'links', loesung: 'nichts', beginn: vor(30) }], ['nfz/infusionNeu', { patientId: 5, zugang: 'i.o.', ort: 'Sonstiges', ort_text: 'Brustbein', loesung: 'NaCl 0.9%' }], ['nfz/infusionNeu', { patientId: 5, zugang: 'i.v.', ort: 'Hand', loesung: 'nichts' }],
   ['nfz/infusionAendern', { patientId: 5, id: 2, version: 1, zugang: 'i.v.', ort: 'Unterarm', seite: 'rechts', loesung: 'Ringerfundin', beginn: vor(30), ende: vor(3), zeitpunkt: vor(20) }], ['nfz/allergien', { patientId: 5, allergien: 'keine' }], ['nfz/uebergabeprotokoll', { patientId: 5, an: 'Rettung', ziel: 'Spital', text: '' }],
   ['nfz/entlassen', { patientId: 5, grundId: 2, text: 'Kontrolle' }], ['nfz/grundKorrigieren', { patientId: 5, grundId: 1, begruendung: 'Vertippt' }], ['nfz/patientNeu', { uid: '04C0A100000009', neuerFall: true, anliegen: 'Husten' }],
-  ['admin/stichwortSpeichern', { name: 'Vermisst', artId: 2, prio: 1 }], ['admin/sichtungsstufeSpeichern', { id: 4, name: 'Normal', farbe: '#112233', wartezeit: '60', reevaluation: '', beschreibung: 'x' }], ['admin/wartezeitWarnungSpeichern', { prozent: '70' }], ['admin/veranstaltungSpeichern', { beginn: '2027-07-19', ende: '2027-07-30' }], ['admin/feldOrdnen', { ids: [1, 4, 2, 3, 5, 6, 7] }], ['admin/raumSpeichern', { name: 'Liegezelt', typId: 4, plaetze: 4 }],
+  ['admin/stichwortSpeichern', { name: 'Vermisst', artId: 2, prio: 1 }], ['admin/sichtungsstufeSpeichern', { id: 4, name: 'Normal', farbe: '#112233', wartezeit: '60', reevaluation: '', beschreibung: 'x' }], ['admin/wartezeitWarnungSpeichern', { prozent: '70' }], ['admin/messstationSpeichern', { kuerzel: 'ULR' }], ['admin/windSpeichern', { ab2: '25', ab3: '55', ab4: '75', ab5: '95' }], ['admin/veranstaltungSpeichern', { beginn: '2027-07-19', ende: '2027-07-30' }], ['admin/feldOrdnen', { ids: [1, 4, 2, 3, 5, 6, 7] }], ['admin/raumSpeichern', { name: 'Liegezelt', typId: 4, plaetze: 4 }],
 ];
 // Zeiten, Verfasser und Listenreihenfolge duerfen abweichen, sonst nichts, was die Filme zeigen
 const gleich = (wert) => (Array.isArray(wert) ? wert.map(gleich).sort((a, b) => (a?.id ?? 0) - (b?.id ?? 0))
@@ -84,6 +84,7 @@ const vergleiche = async (pfad, body, teil = (x) => x) => {
 for (const [pfad, body] of befehle) await vergleiche(pfad, body);
 await vergleiche('ez/lage', undefined, ({ notrufe, weitereNotrufe, verbindung, einsaetze, einheiten, status, formular, arten, abschlussarten, stichwoerter }) => ({ notrufe, weitereNotrufe, verbindung, einsaetze, einheiten, status, formular: formular.map((f) => f.name), arten, abschlussarten, stichwoerter }));
 await vergleiche('ez/journal?anzahl=100', undefined, ({ eintraege }) => eintraege.map((j) => [j.einsatz_id, j.text, j.automatisch]).slice(0, 20));
+await vergleiche('ez/wind', undefined, (w) => [w.grenzen, w.station, Object.keys(w).filter((k) => k !== 'id').sort()]);
 await vergleiche('nfz/uebersicht');
 await vergleiche('nfz/lagerapotheke');
 for (const suche of ['', 'x', 'paracetamol', 'cetirizine', 'Epinephrin', 'ibuprofen 400', '0,9', '100%']) await vergleiche(`nfz/arzneimittel?suche=${encodeURIComponent(suche)}`);

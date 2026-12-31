@@ -10,6 +10,7 @@ import { regie } from '../regie.js';
 const SEITEN = {
   karte: dynamic(() => import('../../karte/page.js'), { ssr: false }),
   foto: dynamic(() => import('../../foto/page.js'), { ssr: false }),
+  wind: dynamic(() => import('../../wind/page.js'), { ssr: false }),
   uebergabe: dynamic(() => import('../../uebergabe/page.js'), { ssr: false }),
 };
 const Modul = dynamic(() => import('../../modul.js'), { ssr: false });

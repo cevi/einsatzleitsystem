@@ -10,6 +10,8 @@ import http from 'node:http';
 import { deflateRawSync } from 'node:zlib';
 import { aktualisiere, lies } from '../lib/arzneimittel.js';
 import { feldzeit } from '../lib/zeit.js';
+import { liesMesswerte, liesStationen, messwerte, prognose, station, stationen } from '../lib/wetter.js';
+import { beaufort, himmelsrichtung, windstufe } from '../lib/wind.js';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 async function call(pfad, { cookie, body, token } = {}) {
@@ -35,7 +37,7 @@ const startwerte = async () => {
   const nummer = (id) => s.status.find((x) => x.id === id).nummer;
   const raumname = (id) => s.raumstatus.find((x) => x.id === id).name;
   return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung, status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
-    logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss), s.einstellung.beginn, s.einstellung.ende] };
+    logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss), s.einstellung.beginn, s.einstellung.ende, s.einstellung.wind_ab2, s.einstellung.wind_ab3, s.einstellung.wind_ab4, s.einstellung.wind_ab5, s.einstellung.messstation] };
 };
 const frisch = await startwerte();
 // Ganzes Journal, aelteste zuerst, ueber alle Seiten
@@ -772,6 +774,82 @@ ok([ganz.tage, ganz.bisher, ganz.verlauf.map((v) => v.tag), ganz.zahlen.eroeffne
 ok((({ verlauf, ...x }) => x)(ganz.nfz), (({ verlauf, ...x }) => x)(heutige), 'Notfallzentrum rechnet über die Veranstaltung gleich wie am einzelnen Tag');
 ok([await lager(tagAb(-3), tagAb(-1)), (await gesamt()).nfz.patienten, (await gesamt()).zahlen.eroeffnet], [200, 0, 0], 'Was nach dem Ende geschieht, zählt nicht mit');
 ok((await Promise.all([nfz, admin, undefined].map((cookie) => call('ez/gesamtstatistik', { cookie })))).map((x) => x.status), [403, 403, 401], 'Gesamtstatistik nur für Einsatzzentrale und Leitung');
+
+// Wind: ein eigener Server spielt MeteoSchweiz
+ok([0, 69.9, 70, 89.9, 90, 110, 139.9, 140, null].map((x) => windstufe(x, [70, 90, 110, 140])), [1, 1, 2, 2, 3, 4, 4, 5, 0], 'Gefahrenstufen: ab dem Grenzwert, ohne Messwert keine Stufe');
+ok([0, 11, 12, 348, 349, 360, 240].map(himmelsrichtung).concat(beaufort(0.5), beaufort(29.2), beaufort(130)), ['N', 'N', 'NNO', 'NNW', 'N', 'N', 'WSW', '0 Beaufort, Windstille', '5 Beaufort, frische Brise', '12 Beaufort, Orkan'], 'Himmelsrichtung und Beaufort');
+const windLage = async (cookie = ez) => (await call('ez/wind', { cookie })).data, stempel = (t, trenner) => { const s = new Date(t).toISOString(); return trenner ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)} ${s.slice(11, 16)}` : s.slice(0, 16).replace(/\D/g, ''); };
+ok([(({ aktuell, hoechste, verlauf, prognose: p, grenzen, geprueft }) => [aktuell, hoechste, verlauf, p, grenzen, geprueft])(await windLage()), (await Promise.all([leitung, nfz, admin, undefined].map((cookie) => call('ez/wind', { cookie })))).map((x) => x.status)],
+  [[null, null, [], [], [70, 90, 110, 140], null], [200, 403, 403, 401]], 'Wind ist anfangs leer, nur für Einsatzzentrale und Leitung');
+const zehner = Math.floor(Date.now() / 600_000) * 600_000, volle = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+const messdatei = (werte, kopf = 'station_abbr;reference_timestamp;tre200s0;dkl010z0;fu3010z0;fu3010z1') => [kopf, ...werte.map(([min, richtung, mittel, boe]) => `ULR;${stempel(zehner - min * 60_000, true)};1.5;${richtung};${mittel};${boe}`)].join('\r\n');
+const wetterlage = { status: 200, csv: '', fragen: [], assets: {}, prognose: {} };
+const meteoschweiz = http.createServer((req, res) => {
+  wetterlage.fragen.push(req.url);
+  if (wetterlage.status !== 200) { res.writeHead(wetterlage.status).end(); return; }
+  if (req.url.endsWith('_t_now.csv')) { const marke = `"${wetterlage.csv.length}"`; if (req.headers['if-none-match'] === marke) res.writeHead(304).end(); else res.writeHead(200, { etag: marke }).end(wetterlage.csv); return; }
+  if (req.url.includes('/items/')) { res.writeHead(200).end(JSON.stringify({ assets: wetterlage.assets })); return; }
+  const inhalt = wetterlage.prognose[req.url.slice(1)];
+  res.writeHead(inhalt ? 200 : 404).end(inhalt);
+});
+await new Promise((r) => meteoschweiz.listen(0, '127.0.0.1', r));
+const ULRICHEN = { kuerzel: 'ULR', punkt: 45 };
+const wetterquelle = `http://127.0.0.1:${meteoschweiz.address().port}`, sicher = (p) => p.catch((e) => `Fehler: ${e.message}`);
+wetterlage.csv = messdatei([[250, 200, 60, 99.9], [200, 210, 20, 88.8], [40, 220, 21.5, 61.2], [20, 257, 27.7, 43.2], [10, 240, 29.2, 50.4], [0, '', '', ''], [-120, 1, 1, 200]]);
+ok(liesMesswerte('station_abbr;reference_timestamp;dkl010z0;fu3010z0;fu3010z1\nULR;31.12.2026 13:50;240;29.2;50.4\nULR;31.12.2026 14:00;361;-1;x\nULR;kaputt;1;1;1\nULR;01.01.2027 00:00;0;0;-\n').map((w) => [w.zeit.toISOString(), w.mittel, w.boe, w.richtung]),
+  [['2026-12-31T13:50:00.000Z', 29.2, 50.4, 240], ['2027-01-01T00:00:00.000Z', 0, null, 0]], 'Messwerte: Zeit ist UTC, Unbrauchbares fällt weg');
+const windmarke = await messwerte(ULRICHEN, wetterquelle);
+let weht = await windLage();
+ok([weht.aktuell.boe, weht.aktuell.mittel, weht.aktuell.richtung, new Date(weht.aktuell.zeit) - zehner, weht.hoechste.boe, weht.verlauf.map((w) => w.boe), weht.fehler, Boolean(weht.geprueft)], [50.4, 29.2, 240, -600_000, 61.2, [61.2, 43.2, 50.4], null, true], 'Letzter Messwert, stärkste Böe der letzten Stunde und Verlauf über drei Stunden');
+ok([await messwerte(ULRICHEN, wetterquelle, windmarke), (await windLage()).verlauf.length], [windmarke, 3], 'Unveränderte Daten werden nicht nochmals übertragen');
+wetterlage.csv = messdatei([[10, 240, 29.2, 52], [0, 240, 40, 81]]);
+await messwerte(ULRICHEN, wetterquelle); weht = await windLage(leitung);
+ok([weht.aktuell.boe, weht.verlauf.map((w) => w.boe), windstufe(weht.aktuell.boe, weht.grenzen)], [81, [61.2, 43.2, 52, 81], 2], 'Neue Werte kommen dazu, berichtigte ersetzen die alten');
+// Prognose: neuster Lauf, der alle vier Groessen hat, und nur die eigene Station
+const legeLauf = (lauf, parameter, faktor) => { const name = `vnut12.lssw.${stempel(lauf)}.${parameter}.csv`; wetterlage.assets[name] = { href: `${wetterquelle}/${name}` };
+  wetterlage.prognose[name] = [`point_id;point_type_id;Date;${parameter}`, `44;1;${stempel(volle)};999`, ...Array.from({ length: 20 }, (_, i) => `45;1;${stempel(volle + (i - 2) * 3_600_000)};${(i + 1) * faktor}`), `45;2;${stempel(volle)};999`, `46;1;${stempel(volle + 3_600_000)};33`, `145;1;${stempel(volle)};999`].join('\n'); };
+for (const [p, f] of [['fu3010h0', 1], ['fu3010h1', 2], ['fu3q90h1', 3], ['dkl010h0', 10]]) { legeLauf(volle - 7_200_000, p, f * 0.5); legeLauf(volle - 3_600_000, p, f); }
+legeLauf(volle, 'fu3010h1', 9);
+const windlauf = await prognose(ULRICHEN, wetterquelle); weht = await windLage();
+ok([+windlauf === volle - 3_600_000, +new Date(weht.lauf) === +windlauf, weht.prognose.length, (({ zeit, ...w }) => [new Date(zeit) - volle, w])(weht.prognose[0])], [true, true, 12, [3_600_000, { mittel: 4, boe: 8, hoch: 12, richtung: 40 }]], 'Prognose: neuster vollständiger Lauf, zwölf Stunden ab jetzt, nur Ulrichen');
+wetterlage.fragen = [];
+ok([await prognose(ULRICHEN, wetterquelle, windlauf), wetterlage.fragen.length], [false, 1], 'Derselbe Lauf wird nicht nochmals geladen');
+wetterlage.csv = 'station_abbr;zeit\nULR;1'; const umbau = await sicher(messwerte(ULRICHEN, wetterquelle)); wetterlage.status = 503;
+ok([umbau, await sicher(messwerte(ULRICHEN, wetterquelle)), await sicher(prognose(ULRICHEN, wetterquelle)), await sicher(messwerte(ULRICHEN, 'http://127.0.0.1:1'))], ['Fehler: Unerwarteter Aufbau der Messwerte', 'Fehler: MeteoSchweiz antwortet mit 503', 'Fehler: MeteoSchweiz antwortet mit 503', 'Fehler: MeteoSchweiz ist nicht erreichbar'], 'Ausfall und geändertes Format werden gemeldet');
+weht = await windLage();
+ok([weht.aktuell.boe, weht.prognose.length, weht.fehler, weht.prognose_fehler], [81, 12, 'MeteoSchweiz ist nicht erreichbar', 'MeteoSchweiz antwortet mit 503'], 'Bei einem Ausfall bleiben die letzten Werte samt Grund sichtbar');
+const windTagVon = (min) => new Date(zehner - min * 60_000 - 1).toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' });
+ok((({ boe, grenzen }) => [boe.boe, grenzen])((await rapport(windTagVon(0), ez)).wind), [Math.max(...[[250, 99.9], [200, 88.8], [0, 81]].filter(([min]) => windTagVon(min) === windTagVon(0)).map(([, b]) => b)), [70, 90, 110, 140]], 'Tagesrapport nennt die stärkste Böe des Tages');
+const windgrenzen = (ab2, ab3, ab4, ab5, cookie) => verwalte('windSpeichern', { ab2, ab3, ab4, ab5 }, cookie);
+ok([await windgrenzen(60, 60, 80, 90), await windgrenzen(30, 90, 80, 95), await windgrenzen(30, 60, 80, 80), await windgrenzen(0, 60, 80, 90), await windgrenzen(30, 60, 80, 251), await windgrenzen(30, '', 80, 90), await windgrenzen(30, 60.5, 80, 90), await windgrenzen(25, 55, 75, 95, ez)], [400, 400, 400, 400, 400, 400, 400, 403], 'Grenzwerte müssen steigen, nur die Administration legt sie fest');
+ok([await windgrenzen('25', '55', '75', '95'), (await windLage()).grenzen, (await journalVon(ez)).at(-1).text], [200, [25, 55, 75, 95], 'Administration: Gefahrenstufen Wind: Stufe 2 ab 25, Stufe 3 ab 55, Stufe 4 ab 75, Stufe 5 ab 95 km/h'], 'Neue Grenzwerte gelten sofort und stehen im Journal');
+ok([await db('els_leitung', 'leitung_dev', "UPDATE einsatz.wind SET boe=0"), await db('els_nfz', 'nfz_dev', 'SELECT * FROM einsatz.wind'), await db('els_admin', 'stamm_dev', 'UPDATE einsatz.einstellung SET wind_ab2=95')], ['42501', '42501', '23514'], 'DB: Leitung liest den Wind nur, falsche Grenzwerte sind unmöglich');
+// Messstation: Liste nachfuehren, waehlen, wechseln
+const stationsliste = ['station_abbr;station_name;station_canton;station_height_masl;station_exposition_de;station_coordinates_lv95_east;station_coordinates_lv95_north',
+  'ULR;Ulrichen;VS;1346.0;Ebene;2666748.0;1150767.0', 'DAV;Davos;GR;1594.0;Südosthang;2783519.0;1187459.0', 'ALT;Stillgelegt;UR;400.0;Ebene;1.0;1.0', 'REG;Nur Regen;ZH;400.0;Ebene;1.0;1.0'].join('\r\n');
+const verzeichnis = ['station_abbr;parameter_shortname;meas_cat_nr;data_since;data_till;owner', ...['ULR', 'DAV', 'ALT', 'REG'].flatMap((s) => (s === 'REG' ? ['rre150z0'] : ['fu3010z0', 'fu3010z1', 'dkl010z0']).map((p) => `${s};${p};1;x;${s === 'ALT' ? '01.01.2020' : ''};MeteoSchweiz`))].join('\n');
+const punkte = 'point_id;point_type_id;station_abbr\n45;1;ULR\n46;1;DAV\n7270;2;';
+const davos = { kuerzel: 'DAV', name: 'Davos', kanton: 'GR', hoehe: 1594, lage: 'Südosthang', ost: 2783519, nord: 1187459, punkt: 46 };
+ok([liesStationen(stationsliste, verzeichnis, punkte).map((s) => [s.kuerzel, s.punkt]), liesStationen(stationsliste, verzeichnis, punkte)[1], liesStationen(stationsliste, verzeichnis, 'point_id;point_type_id;station_abbr\n45;1;ULR')[1].punkt], [[['ULR', 45], ['DAV', 46]], davos, null], 'Messstationen: nur solche, die den Wind laufend messen');
+const smn = 'ch.meteoschweiz.ogd-smn/ogd-smn_meta_';
+Object.assign(wetterlage, { status: 200, prognose: { ...wetterlage.prognose, [`${smn}stations.csv`]: Buffer.from(stationsliste, 'latin1'), [`${smn}datainventory.csv`]: verzeichnis, 'ch.meteoschweiz.ogd-local-forecasting/ogd-local-forecasting_meta_point.csv': punkte } });
+const waehlbar = async () => (await call('admin/stammdaten', { cookie: admin })).data.messstationen;
+ok([await stationen(wetterquelle), (await waehlbar()).map((s) => s.kuerzel), (await waehlbar())[0]], [2, ['DAV', 'ULR'], davos], 'Liste der Messstationen wird nachgeführt');
+wetterlage.prognose[`${smn}stations.csv`] = 'anders;aufgebaut\n1;2';
+ok([await sicher(stationen(wetterquelle)), (await waehlbar()).length], ['Fehler: Unerwarteter Aufbau: Stationsliste', 2], 'Eine unbrauchbare Liste ändert nichts');
+const waehleStation = (kuerzel, cookie) => verwalte('messstationSpeichern', { kuerzel }, cookie), ulrichen = await windLage();
+ok([await waehleStation('XYZ'), await waehleStation(''), await waehleStation('DAV', ez), await waehleStation('DAV'), (await journalVon(ez)).at(-1).text], [400, 400, 403, 200, 'Administration: Messstation für den Wind: Davos (GR, 1594 m ü. M.)'], 'Nur die Administration wählt die Messstation');
+weht = await windLage();
+ok([weht.station, weht.aktuell, weht.hoechste, weht.verlauf, weht.prognose, weht.geprueft, weht.fehler, (await rapport(windTagVon(0), ez)).wind.boe], [{ kuerzel: 'DAV', name: 'Davos', kanton: 'GR', hoehe: 1594 }, null, null, [], [], null, null, null], 'Nach dem Wechsel gilt nichts von der alten Station');
+const gewaehlt = await station(); wetterlage.fragen = []; wetterlage.csv = messdatei([[0, 90, 10, 22]]);
+await messwerte(gewaehlt, wetterquelle); await prognose(gewaehlt, wetterquelle, gewaehlt.lauf); weht = await windLage();
+ok([gewaehlt, wetterlage.fragen[0], weht.aktuell.boe, weht.prognose.map((p) => p.boe), (({ station: s, boe }) => [s, boe.boe])((await rapport(windTagVon(0), ez)).wind)], [{ kuerzel: 'DAV', punkt: 46, lauf: null }, '/ch.meteoschweiz.ogd-smn/dav/ogd-smn_dav_t_now.csv', 22, [33], ['Davos', 22]], 'Messwerte, Prognose und Rapport stammen von der neuen Station');
+wetterlage.prognose[`${smn}stations.csv`] = Buffer.from(stationsliste.replace('DAV;', 'NEU;'), 'latin1'); wetterlage.prognose[`${smn}datainventory.csv`] = verzeichnis.replaceAll('DAV;', 'NEU;');
+await stationen(wetterquelle); const mitNeu = (await waehlbar()).map((s) => s.kuerzel);
+await waehleStation('ULR'); await station(); await stationen(wetterquelle); weht = await windLage();
+ok([mitNeu.sort(), (await waehlbar()).map((s) => s.kuerzel).sort(), weht.verlauf.map((w) => w.boe), weht.prognose, ulrichen.prognose.length, await sicher(prognose({ punkt: null }, wetterquelle))], [['DAV', 'NEU', 'ULR'], ['NEU', 'ULR'], ulrichen.verlauf.map((w) => w.boe), [], 12, 'Fehler: Für diese Station gibt es keine Prognose'], 'Die gewählte Station bleibt in der Liste, frühere Messwerte bleiben erhalten');
+await waehleStation('NEU'); meteoschweiz.close(); // «Saemtliche Daten loeschen» setzt sie zurueck
+
 await verwalte('zuordnungSpeichern', gruppe);
 await verwalte('statusSpeichern', { nummer: 9, name: 'Eigener Status', farbe: '#123456', kategorie: 'bereit' });
 await verwalte('entlassungsgrundSpeichern', { name: 'Eigener Grund', icon: 'heart', aktiv: 'on' });
