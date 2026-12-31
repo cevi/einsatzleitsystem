@@ -12,6 +12,7 @@
     "build": "next build",
     "start": "next start",
     "arzneimittel": "node scripts/arzneimittel.mjs",
+    "wind": "node scripts/wind.mjs",
     "test": "node test/e2e.mjs",
     "test:anleitungen": "node test/anleitungen.mjs",
     "test:testdaten": "node test/testdaten.mjs"

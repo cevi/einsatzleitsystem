@@ -5,6 +5,7 @@ import { Link } from './adresse.js';
 import { felder, useDaten } from './daten.js';
 import { Icon } from './lucide.js';
 import { Sortierbar } from './sortierbar.js';
+import { Stufenliste } from './wind.js';
 
 const KATEGORIE = { bereit: 'Einsatzbereit (disponierbar)', im_einsatz: 'Im Einsatz', nicht_bereit: 'Nicht einsatzbereit' };
 const RAUMKATEGORIE = { frei: 'Frei (Patient zuordenbar)', belegt: 'Belegt (mit Patient)', gesperrt: 'Gesperrt' };
@@ -20,7 +21,8 @@ const MENUE = [
     ['einsatzmaske', 'Einsatzmaske', 'clipboard-list', Einsatzmaske],
     ['stichwoerter', 'Stichwörter', 'text-search', Stichwoerter],
     ['arten', 'Arten des Notfalls', 'siren', Arten],
-    ['abschluss', 'Abschlussarten', 'circle-check-big', Abschlussarten]]],
+    ['abschluss', 'Abschlussarten', 'circle-check-big', Abschlussarten],
+    ['wind', 'Wind', 'wind', Wind]]],
   ['Notfallzentrum', [
     ['raeume', 'Räume', 'door-open', Raeume],
     ['raumtypen', 'Raumtypen', 'shapes', Raumtypen],
@@ -261,6 +263,38 @@ function Auslastung({ d, tue }) {
     <form key={`${gelb}-${rot}`} className="stamm neu" onSubmit={(ev) => tue('auslastungSpeichern', felder(ev))}>
       {feld('gelb', gelb, 'Gelb ab')}{feld('rot', rot, 'Rot ab')}<button className="haupt">Speichern</button></form>
     <p><span className="auslastung gruen">Grün unter {gelb} %</span> <span className="auslastung gelb">Gelb ab {gelb} %</span> <span className="auslastung rot">Rot ab {rot} % und wenn kein Platz mehr frei ist</span></p>
+  </>;
+}
+
+function Wind({ d, tue }) {
+  return <><Messstation key={d.einstellung.messstation} d={d} tue={tue} /><h2>Gefahrenstufen</h2><Gefahrenstufen d={d} tue={tue} /></>;
+}
+
+function Messstation({ d, tue }) {
+  const { messstationen: liste, einstellung: { messstation: gewaehlt } } = d, [wahl, setWahl] = useState(gewaehlt), s = liste.find((x) => x.kuerzel === wahl);
+  return <>
+    <p>Von dieser Station stammen Messwerte und Prognose. Wähle eine möglichst nah am Lagerplatz, auf ähnlicher Höhe und im selben Tal.</p>
+    <form className="stamm neu" onSubmit={(ev) => tue('messstationSpeichern', felder(ev), 'Gespeichert. Die Werte der Station erscheinen nach wenigen Sekunden.')}>
+      <label>Messstation <select name="kuerzel" value={wahl} onChange={(ev) => setWahl(ev.target.value)}>
+        {[...new Set(liste.map((x) => x.kanton))].map((k) => <optgroup key={k} label={k}>{liste.filter((x) => x.kanton === k).map((x) => <option key={x.kuerzel} value={x.kuerzel}>{x.name}, {x.hoehe} m</option>)}</optgroup>)}</select></label>
+      <button className="haupt" disabled={wahl === gewaehlt}>Speichern</button></form>
+    <p>{s.name} ({s.kanton}), {s.hoehe} m ü. M., Lage: {s.lage}. <a href={`https://map.geo.admin.ch/#/map?lang=de&center=${s.ost},${s.nord}&z=8&crosshair=marker`} target="_blank" rel="noreferrer">Auf der Karte zeigen</a></p>
+    {/Gipfel|Pass/.test(s.lage) && <div className="hinweis">Auf Gipfeln und Pässen weht der Wind meist deutlich stärker als im Tal.</div>}
+    {s.punkt == null && <div className="hinweis">Für diese Station gibt es keine Prognose, nur Messwerte.</div>}
+    {liste.length < 2 && <div className="hinweis">Die Liste der Stationen ist noch nicht geladen. Der Server holt sie bei MeteoSchweiz.</div>}
+    <p><small>{liste.length > 1 && `${liste.length} Stationen von MeteoSchweiz messen den Wind alle 10 Minuten. `}Der Tagesrapport zeigt immer die gewählte Station, auch für vergangene Tage. Nach einem Wechsel fehlen dort Werte von früher.</small></p>
+  </>;
+}
+
+/** Namen und Farben stammen von MeteoSchweiz, einstellbar sind die Grenzwerte. */
+function Gefahrenstufen({ d, tue }) {
+  const grenzen = [2, 3, 4, 5].map((n) => d.einstellung[`wind_ab${n}`]);
+  return <>
+    <p>Die stärkste Böe der letzten 10 Minuten bestimmt die Gefahrenstufe. Sie färbt den Wind-Knopf in der Kopfzeile von Einsatzzentrale und Leitung, die Kachel auf dem Wallboard und die Seite /wind.</p>
+    <form key={String(grenzen)} className="stamm neu stufenform" onSubmit={(ev) => tue('windSpeichern', felder(ev))}>
+      {grenzen.map((g, i) => <label key={i}>Stufe {i + 2} ab <input name={`ab${i + 2}`} type="number" min="1" max="250" defaultValue={g} required /> km/h</label>)}<button className="haupt">Speichern</button></form>
+    <Stufenliste grenzen={grenzen} />
+    <p><small>Startwerte sind 70, 90, 110 und 140 km/h: die Windspitzen von MeteoSchweiz für tiefe und mittlere Lagen, in den Alpen und auf der Alpensüdseite bis 1600 m ü. M., im Jura und im Flachland bis 1000 m. Für höhere Lagen nennt MeteoSchweiz 100, 130, 160 und 200 km/h. Die Werte gelten für die Bevölkerung allgemein. Ein Zeltlager ist empfindlicher, tiefere Werte können darum sinnvoll sein. Welche Massnahmen zu welcher Stufe gehören, steht im Sicherheitskonzept.</small></p>
   </>;
 }
 

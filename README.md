@@ -36,6 +36,7 @@ seiner Patientinnen und Patienten.
 - **Datenbank:** [PostgreSQL](https://www.postgresql.org/) 17, angesprochen mit [node-postgres](https://node-postgres.com/)
 - **Anmeldung:** OAuth über die Cevi.DB ([hitobito](https://github.com/hitobito/hitobito))
 - **Arzneimittel:** Offene Daten von [Swissmedic](https://opendata.swiss/de/dataset/daten-von-human-und-tierarzneimitteln)
+- **Wind:** Offene Daten von [MeteoSchweiz](https://opendatadocs.meteoswiss.ch/)
 - **Umgebung:** [Docker](https://www.docker.com/)
 
 ## Voraussetzungen
@@ -67,6 +68,7 @@ Die Datenbank enthält beim ersten Start erfundene Testdaten. Passwörter und To
   docker compose down --volumes
   ```
 - **Arzneimittelverzeichnis sofort prüfen:** `docker compose exec web node scripts/arzneimittel.mjs --einmal`
+- **Windwerte sofort holen:** `docker compose exec web node scripts/wind.mjs --einmal`
 
 ### Etwas ausprobieren
 
@@ -88,6 +90,7 @@ app/                  # Oberfläche und API (Next.js App Router)
 +-- api/[...path]/    # Alle Routen der API
 +-- (module)/         # Adressen der Module, alle zeigen modul.js
 +-- karte/            # Karte der Einsatzzentrale mit Lagerplan
++-- wind/             # Wind mit Gefahrenstufe, Verlauf und Prognose
 +-- wallboard/        # Anzeige für einen Bildschirm an der Wand
 +-- rapport/          # Tagesrapport und Gesamtstatistik
 +-- foto/             # Fotos mit dem Smartphone erfassen
@@ -106,7 +109,7 @@ db/
 +-- migrationen/      # Alle späteren Änderungen
 +-- testdaten.sql     # Erfundene Einheiten und Armbänder
 
-scripts/              # Start des Containers, Arzneimittel, Icons, Lagerobjekte
+scripts/              # Start des Containers, Arzneimittel, Wind, Icons, Lagerobjekte
 test/                 # Automatische Tests
 docs/                 # Konzept
 public/               # Logos, Kartenstil
@@ -144,6 +147,12 @@ Der Container lädt die zugelassenen Arzneimittel der Schweiz selbst bei Swissme
 Daten gibt. Das läuft als eigener Prozess neben dem Webserver (`scripts/start.sh`). Gesucht wird nur in dieser lokalen
 Kopie. Ohne Internet gilt der letzte Stand; wurde noch nie geladen, beschränkt sich die Suche auf die Lagerapotheke.
 
+### Wind
+
+Ein weiterer Prozess (`scripts/wind.mjs`) holt die Messwerte der gewählten Station alle zwei Minuten und die Prognose einmal
+pro Stunde bei MeteoSchweiz. Der Browser fragt nur das eigene System. Die Böen des letzten Messwerts bestimmen die
+Gefahrenstufe, die Grenzwerte stehen in der Administration. Ist der letzte Wert älter als 30 Minuten, gilt keine Stufe.
+
 ### Anleitungen
 
 Die Filme in den Anleitungen sind keine Aufnahmen: Sie bedienen die echte Oberfläche mit erfundenen Daten. Text und
@@ -160,7 +169,7 @@ zur ersten Seite der eigenen Rolle.
 | Adresse | Seite | Rolle |
 |---|---|---|
 | `/einsatzzentrale`, `/einsatzzentrale/12` | Dispatch, einzelner Einsatz | Einsatzzentrale, Leitung |
-| `/karte`, `/wallboard`, `/rapport`, `/rapport/gesamt` | Lagekarte, Wallboard, Tagesrapport, Gesamtstatistik | Einsatzzentrale, Leitung |
+| `/karte`, `/wind`, `/wallboard`, `/rapport`, `/rapport/gesamt` | Lagekarte, Wind, Wallboard, Tagesrapport, Gesamtstatistik | Einsatzzentrale, Leitung |
 | `/notfallzentrum` | Aufnahme und Räume | Notfallzentrum |
 | `/behandlung`, `/behandlung/12` | Behandlung, einzelner Fall | Notfallzentrum |
 | `/lagerapotheke` | Lagerapotheke | Notfallzentrum |
@@ -209,14 +218,14 @@ Die Anbindung an [conveniat-webpage](https://github.com/cevi/conveniat-webpage) 
 
 ## Tests
 
-Die Tests brauchen einen laufenden Server mit frischer Datenbank und ausgeschaltetem Abgleich der Arzneimittel. Diese
+Die Tests brauchen einen laufenden Server mit frischer Datenbank und ausgeschaltetem Abgleich von Arzneimitteln und Wind. Diese
 Befehle starten dafür eine eigene Umgebung neben der lokalen Instanz:
 
 ```bash
 # Image mit den Quelldateien und eigene Testumgebung
 docker build --target build -t els-test .
 docker compose -p els-test build web
-docker compose -p els-test run -d --name els-test-server -e ARZNEIMITTEL_ABGLEICH=0 web
+docker compose -p els-test run -d --name els-test-server -e ARZNEIMITTEL_ABGLEICH=0 -e WIND_ABGLEICH=0 web
 
 # Funktionstests, sobald «docker ps» den Server als «healthy» zeigt
 docker run --rm --network container:els-test-db-1 -e BASE_URL=http://els-test-server:3000 els-test npm test
@@ -246,6 +255,7 @@ Lokal stehen alle nötigen Werte in `docker-compose.yml`. Auf dem Server:
 | `CEVIDB_GROUP_ADMIN` | Cevi.DB-Gruppen (mit Komma getrennt), die immer die Administration erhalten |
 | `TESTDATEN` | `1` lädt bei einer leeren Datenbank die erfundenen Testdaten |
 | `ARZNEIMITTEL_ABGLEICH` | `0` schaltet das Laden des Arzneimittelverzeichnisses aus, sonst weglassen |
+| `WIND_ABGLEICH` | `0` schaltet das Laden der Windwerte aus, sonst weglassen |
 
 **Zugangsdaten gehören nie ins Repository.** Eine Datei `.env` ist von Git ausgeschlossen.
 
@@ -265,7 +275,7 @@ innert einer Minute und rollt es aus. **Was in `main` landet, geht also live.**
 Beim Start (`scripts/start.sh`) legt der Container mit `MIGRATION_DATABASE_URL` eine leere Datenbank an, wendet offene
 Migrationen an und setzt die Passwörter der vier Datenbankbenutzer auf die aus `DATABASE_URL_*`.
 
-Der Container braucht ausgehend HTTPS zur Cevi.DB und zu `ogd.swissmedic.cloud`.
+Der Container braucht ausgehend HTTPS zur Cevi.DB, zu `ogd.swissmedic.cloud` und zu `data.geo.admin.ch`.
 
 ## Git-Workflow
 

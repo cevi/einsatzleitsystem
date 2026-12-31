@@ -9,6 +9,7 @@ import * as medizin from '../../../lib/medizin.js';
 import * as oauth from '../../../lib/oauth.js';
 import { statistik } from '../../../lib/statistik.js';
 import * as testdaten from '../../../lib/testdaten.js';
+import { wind } from '../../../lib/wetter.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -103,6 +104,7 @@ async function handle(req, ctx) {
       if (!post && name === 'journal') return Response.json(await einsatz.journalSeite(verlange(req, 'ez', 'leitung').rolle, req.nextUrl.searchParams));
       if (!post && ['statistik', 'rapport', 'gesamtstatistik'].includes(name)) return Response.json(await statistik(verlange(req, 'ez', 'leitung').rolle,
         { tag: req.nextUrl.searchParams.get('tag'), rapport: name === 'rapport', gesamt: name === 'gesamtstatistik' }));
+      if (!post && name === 'wind') return Response.json(await wind(verlange(req, 'ez', 'leitung').rolle));
       const s = verlange(req, 'ez');
       if (post && Object.hasOwn(einsatz.aktionen, name)) return Response.json((await einsatz.aktionen[name](s.name, body)) ?? {});
     }

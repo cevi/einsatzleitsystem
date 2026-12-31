@@ -83,6 +83,13 @@ export function beispielserver(rolle, name) {
         .sort((a, b) => a.typ.localeCompare(b.typ) || a.name.localeCompare(b.name)) }),
     'ez/journal': (p) => { const alle = s.journal.filter((j) => !p.get('einsatz') || j.einsatz_id === Number(p.get('einsatz')));
       return { total: alle.length, neue: 0, letzter: alle.at(-1)?.id ?? null, eintraege: alle.toReversed().slice(0, 20) }; },
+    // Der Wind frischt auf, damit mehrere Stufen zu sehen sind
+    'ez/wind': () => {
+      const vorhin = Math.floor(Date.now() / 600_000 - 1) * 600_000, stunde = Math.floor(Date.now() / 3_600_000 + 1) * 3_600_000, zeit = (t) => new Date(t).toISOString();
+      const verlauf = [32, 36, 34, 41, 45, 43, 50, 56, 53, 61, 66, 63, 71, 78, 75, 84, 88, 94.3].map((boe, i, l) => ({ zeit: zeit(vorhin - (l.length - 1 - i) * 600_000), mittel: Math.round(boe * 5.5) / 10, boe, richtung: 225 + (i % 4) * 9 }));
+      return { jetzt: jetzt(), geprueft: jetzt(), fehler: null, prognose_fehler: null, lauf: zeit(stunde - 3_600_000), grenzen: [2, 3, 4, 5].map((n) => s.einstellung[`wind_ab${n}`]), station: (({ kuerzel, name, kanton, hoehe }) => ({ kuerzel, name, kanton, hoehe }))(s.messstationen.find((m) => m.kuerzel === s.einstellung.messstation)), aktuell: verlauf.at(-1), hoechste: verlauf.at(-1), verlauf,
+        prognose: [96, 104, 112, 98, 82, 71, 60, 49, 40, 33, 28, 25].map((boe, i) => ({ zeit: zeit(stunde + i * 3_600_000), mittel: Math.round(boe * 5) / 10, boe, hoch: Math.round(boe * 1.3), richtung: 240 + i * 4 })) };
+    },
     'nfz/uebersicht': () => ({ jetzt: jetzt(), angemeldet: s.anmeldungen.filter((a) => !a.erledigt), patienten: s.patienten.map(fall), raumstatus: s.raumstatus, entlassungsgruende: s.entlassungsgruende,
       vitalfelder: s.vitalfelder.filter((v) => v.aktiv), auslastung: { gelb: s.raumeinstellung.auslastung_gelb, rot: s.raumeinstellung.auslastung_rot }, sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung,
       raeume: s.raeume.map((r) => { const t = von(s.raumtypen, r.typ_id), x = von(s.raumstatus, r.status_id); return { ...r, typ: t.name, icon: t.icon, status: x.name, farbe: x.farbe, kategorie: x.kategorie }; }) }),
@@ -217,6 +224,8 @@ export function beispielserver(rolle, name) {
     'admin/stichwortSpeichern': (b) => { speichere('stichwoerter', b, { name: b.name, art_id: Number(b.artId) || null, prio: Number(b.prio) || null }); },
     'admin/sichtungsstufeSpeichern': (b) => { speichere('sichtungsstufen', b, { name: b.name, farbe: b.farbe, wartezeit: Number(b.wartezeit), reevaluation: Number(b.reevaluation) || null, beschreibung: b.beschreibung }); },
     'admin/wartezeitWarnungSpeichern': (b) => { s.raumeinstellung.wartezeit_warnung = Number(b.prozent); },
+    'admin/messstationSpeichern': (b) => { s.einstellung.messstation = b.kuerzel; },
+    'admin/windSpeichern': (b) => { for (const n of [2, 3, 4, 5]) s.einstellung[`wind_ab${n}`] = Number(b[`ab${n}`]); },
     'admin/veranstaltungSpeichern': (b) => { Object.assign(s.einstellung, { beginn: b.beginn || null, ende: b.ende || null }); },
     // die Datenbank erfindet die Geschichte, der Film zeigt nur, was die Seite danach anbietet
     'admin/testdatenAktivieren': () => { s.testdaten = { erster: '2027-04-18', letzter: '2027-05-01', beginn: s.einstellung.beginn }; },
