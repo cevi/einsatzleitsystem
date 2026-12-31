@@ -118,6 +118,7 @@ main.nfz, main.behandlung { grid-template-columns: 320px minmax(0, 1fr); }
 .neue-version { border-radius: 0; position: sticky; top: 0; z-index: 5; }
 .auslastung { border-radius: 6px; padding: 2px 10px; } .auslastung.gruen { background: #1e7e3b; color: #fff; } .auslastung.gelb { background: #f2b705; color: #1c1e21; } .auslastung.rot { background: #c62828; color: #fff; }
 .aufnahme p { margin: 0; flex-basis: 100%; }
+.personenfrage { display: flex; flex-wrap: wrap; gap: 8px; } .personenfrage .wer { border-left: 4px solid var(--akzent); padding-left: 10px; } .personenfrage .wer b { font-size: 1.25em; }
 .fallwahl { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--rand); border-radius: 6px; padding: 8px; } .fallwahl label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; cursor: pointer; }
 .fallwahl b + small { white-space: nowrap; } .fallwahl span small + small { display: block; } .fallwahl small { color: var(--leise); } .aufnahme input[type=radio] { width: auto; flex: none; } .fallwahl:has(:checked) { border-color: var(--akzent); background: var(--gewaehlt); }
 .akte details { border: 1px solid var(--rand); border-radius: 6px; padding: 8px 10px; margin: 8px 0; } .akte summary { cursor: pointer; font-weight: 600; }
