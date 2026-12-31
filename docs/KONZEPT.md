@@ -139,6 +139,12 @@ Wallboard (`/wallboard`) und Tagesrapport (`/rapport`) zeigen dieselben Zahlen a
 Wie in conveniat-webpage (`CEVIDB_GROUP_*`) hängt ein Recht an einer Gruppen-ID. Zusätzlich lässt sich eine Zuordnung auf eine Rolle in der Gruppe einschränken.
 Login per OAuth (mit PKCE) gegen `/oauth/authorize` und `/oauth/token`, danach liefert `/oauth/profile` unter `roles` je `group_id`, `group_name`, `role_name` und `role_class` (Header `X-Scope: with_roles`).
 `group_id` und `role_name` werden mit `einsatz.rollenzuordnung` verglichen; die Gruppen in `CEVIDB_GROUP_ADMIN` erhalten immer die Administration, damit sich eine neue Instanz einrichten lässt. Wer mehrere Rollen hat, wählt beim Anmelden eine und kann später wechseln.
+
+**Bereiche der Administration:** Eine Zuordnung zur Administration nennt, welche Bereiche sie umfasst: Einsatzmittel, Einsatzführung, Notfallzentrum oder System. Mehrere Zuordnungen einer Person zählen zusammen.
+- «System» ist Vollzugriff und schliesst die anderen ein. Dort werden Rollen vergeben, wer das darf, könnte sich den Rest ohnehin selbst geben. Auch Testdaten, Logos, Zeitraum und das Löschen gehören dazu.
+- Der Server prüft jede Aktion und liefert nur die Daten der eigenen Bereiche. Die Zuordnung der Aktionen steht in `lib/admin.js` (`BEREICH`), was dort fehlt, verlangt Vollzugriff. In der Datenbank teilen sich alle Bereiche den Benutzer `els_admin`.
+- Die Bereiche stehen in der Anmeldung und gelten bis zum Abmelden, höchstens 12 Stunden. Die Gruppen in `CEVIDB_GROUP_ADMIN` haben immer Vollzugriff.
+
 Die OAuth-Applikation «Einsatzleitsystem conveniat27» steht auf der Testinstanz `cevi.puzzle.ch` (Redirect-URI `https://zentrale.conveniat27.ch/api/auth/callback/cevi-db`). Ohne Internet funktioniert dieser Login nicht, für den Server vor Ort braucht es eine Rückfallebene.
 
 ## Abläufe
