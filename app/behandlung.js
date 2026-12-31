@@ -13,6 +13,7 @@ import { api, felder, uhr } from './daten.js';
 import { GabeForm, Gabenliste } from './gaben.js';
 import { Icon } from './lucide.js';
 import { Grund, Ortswahl, Sichtung, Sichtungszeichen, Wartezeit, besuch, drin, fallZu, patientId, person, wartende } from './nfz-teile.js';
+import { Personenfrage } from './personenfrage.js';
 import { SamplerForm, SamplerKnopf, Samplerstand } from './sampler.js';
 import { Zeitpunkt } from './zeitpunkt.js';
 
@@ -59,6 +60,7 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
   const [akte, setAkte] = useState(null);
   const [fehler, setFehler] = useState('');
   const [sampler, setSampler] = useState(false);
+  const [frage, setFrage] = useState(null); // nachgetragenes Armband, zu dem es schon Faelle gibt
   const p = d.patienten.find((x) => x.id === id); // Status und Raum aus der laufenden Uebersicht
   // Neu laden, sobald jemand etwas eintraegt, z.B. ein Foto vom Smartphone
   const letzter = p?.letzter_eintrag;
@@ -68,6 +70,7 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
     return () => { gilt = false; };
   }, [id, letzter]);
   const schreibe = (aktion, body) => tue(`nfz/${aktion}`, { ...body, patientId: id });
+  const nachtragen = async (body) => { const r = await schreibe('armband', body); if (r) setFrage(r.pruefen ? { uid: body.uid, ...r.pruefen } : null); };
   if (!p || !akte) return <section className="leer"><p>{fehler || (p ? 'Lade …' : 'Diesen Fall gibt es nicht.')}</p></section>;
   const grund = d.entlassungsgruende.find((g) => g.id === p.entlassungsgrund_id);
 
@@ -94,13 +97,15 @@ function Akte({ id, d, tue, oeffnen, anmeldung, setAnmeldung }) {
           <form key={anmeldung?.id} onSubmit={async (ev) => { if (await schreibe('wiederoeffnen', { ...felder(ev), anmeldungId: anmeldung?.id })) setAnmeldung(null); }}>
             <input name="anliegen" className="breit" placeholder="Grund des neuen Besuchs, z.B. Verbandswechsel" aria-label="Grund des neuen Besuchs" defaultValue={anmeldung?.stichwort} required />
             <button className="haupt">Fall weiterführen</button></form>
+          <small>Nur für {p.name}. Trägt jetzt jemand anderes das Armband, die Person unter «Aufnahme und Räume» aufnehmen.</small>
           {anmeldung && <small>Übernimmt die Anmeldung «{anmeldung.stichwort}» der EZ.</small>}
         </section> : <>
           <section><h2>Neuer Eintrag</h2><Eintrag d={d} x={p} schreibe={schreibe} /></section>
           <section><h2>Fotos und Dokumente</h2><FotoErfassen speichern={(body) => schreibe('foto', body)} dokument={(body) => schreibe('dokument', body)} /></section>
           <section><h2>Besuch</h2>
             <Grund key={p.anliegen} x={p} tue={tue} />
-            {!p.uid && <Armband breit label="Armband nachtragen" placeholder="Armband nachtragen: an Leser halten" onBand={(uid) => schreibe('armband', { uid })}><button>Zuordnen</button></Armband>}
+            {!p.uid && frage && <Personenfrage frage={frage} ja={() => nachtragen({ uid: frage.uid, dieselbe: frage.id })} nein={() => nachtragen({ uid: frage.uid, andere: frage.id })} abbrechen={() => setFrage(null)} />}
+            {!p.uid && !frage && <Armband breit label="Armband nachtragen" placeholder="Armband nachtragen: an Leser halten" onBand={(uid) => nachtragen({ uid })}><button>Zuordnen</button></Armband>}
             <details><summary>Entlassen …</summary>
               <form onSubmit={(ev) => schreibe('entlassen', felder(ev))}>
                 <Gruende d={d} />

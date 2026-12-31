@@ -1,4 +1,4 @@
-import { liesBand } from '../../lib/band.js';
+import { bandperson, liesBand, personenfrage } from '../../lib/band.js';
 import { Fehler } from '../../lib/fehler.js';
 import { liesFormular } from '../../lib/formular.js';
 import { ADMINBEREICHE, einsatzId, notruftext, uebergabetext } from '../../lib/konstanten.js';
@@ -51,6 +51,8 @@ export function beispielserver(rolle, name) {
     const frueher = faelle.find((f) => f.id !== p.id && f.allergien)?.allergien;
     if (frueher) { p.allergien = frueher; protokoll(p.id, 'system', `Allergien aus früherem Fall übernommen: ${frueher}`); }
   };
+  const genannt = (faelle, id) => faelle.some((f) => f.id === Number(id));
+  const bandLoesen = (uid, faelle) => { for (const f of faelle) { von(s.patienten, f.id).uid = null; protokoll(f.id, 'system', `Armband ${uid} gehört jetzt einer anderen Person und ist von diesem Fall gelöst`); } };
   const geschehen = (b) => ({ geschehen: liesZeitpunkt(b.zeitpunkt, von(s.patienten, b.patientId).eroeffnet)?.toISOString() ?? null });
   const iso = (g) => ({ ...g, beginn: new Date(g.beginn).toISOString(), ende: g.ende && new Date(g.ende).toISOString() });
   const halteFest = (typ, id, eintraege) => { for (const [text, t] of eintraege) protokoll(id, typ, text, { geschehen: t?.toISOString() ?? null }); };
@@ -143,11 +145,14 @@ export function beispielserver(rolle, name) {
       const { uid = null, fehler } = b.ohneBand ? {} : liesBand(b.uid);
       if (fehler) throw new Fehler(400, fehler);
       const anmeldung = b.anmeldungId && von(s.anmeldungen, b.anmeldungId), anliegen = b.anliegen?.trim() || anmeldung?.stichwort || '';
-      const faelle = uid ? s.patienten.filter((p) => p.uid === uid).map(fall).reverse() : [], offen = faelle.find((f) => !f.geschlossen);
-      if (offen) return { id: offen.id, vorhanden: true };
-      const person = s.personen.find((p) => p.uid === uid) ?? faelle[0];
-      if (faelle.length && !b.neuerFall) return { name: person.name, auswahl: faelle.map((f) => ({ ...f, zuletzt: f.anliegen })) };
+      let faelle = uid ? s.patienten.filter((p) => p.uid === uid).map(fall).reverse() : [];
+      const offen = faelle.find((f) => !f.geschlossen), andere = genannt(faelle, b.andere), eintrag = s.personen.find((p) => p.uid === uid);
+      if (faelle.length && !andere && !genannt(faelle, b.dieselbe) && !(offen && new Date(jetzt()) - new Date(offen.seit) < 10_000)) return { pruefen: personenfrage(faelle, eintrag) };
+      if (offen && !andere) return { id: offen.id, vorhanden: true };
+      const person = bandperson(faelle, eintrag, andere);
+      if (faelle.length && !andere && !b.neuerFall) return { name: person.name, auswahl: faelle.map((f) => ({ ...f, zuletzt: f.anliegen })) };
       if (uid && !person && !b.name?.trim()) return { unbekannt: true };
+      if (andere) { bandLoesen(uid, faelle); faelle = []; }
       const p = neu(s.patienten, { uid, name: person?.name ?? (b.name?.trim() || 'Unbekannt'), geburtsdatum: person?.geburtsdatum ?? null, hof: person?.hof ?? null, anliegen,
         sichtung: null, allergien: null, raum_id: null, seit: jetzt(), eroeffnet: jetzt(), geschlossen: null, entlassungsgrund_id: null });
       aufnehmen(p, anmeldung, `${anmeldung ? 'Aufnahme aus Anmeldung der EZ' : 'Aufnahme zu Fuss'}${uid ? '' : ', ohne Armband'}`, anliegen);
@@ -155,10 +160,15 @@ export function beispielserver(rolle, name) {
       return { id: p.id };
     },
     'nfz/armband': (b) => {
-      const { uid } = liesBand(b.uid), p = von(s.patienten, b.patientId), person = s.personen.find((x) => x.uid === uid), bisher = p.name;
-      Object.assign(p, person ?? { uid });
+      const { uid } = liesBand(b.uid), p = von(s.patienten, b.patientId), eintrag = s.personen.find((x) => x.uid === uid), bisher = p.name;
+      let faelle = s.patienten.filter((x) => x.uid === uid).reverse();
+      const andere = genannt(faelle, b.andere);
+      if (faelle.length && !andere && !genannt(faelle, b.dieselbe)) return { pruefen: personenfrage(faelle, eintrag) };
+      const person = bandperson(faelle, eintrag, andere);
+      if (andere) { bandLoesen(uid, faelle); faelle = []; }
+      Object.assign(p, { uid }, person && { name: person.name, geburtsdatum: person.geburtsdatum ?? p.geburtsdatum, hof: person.hof ?? p.hof });
       protokoll(p.id, 'system', `Armband nachgetragen${p.name !== bisher ? `, bisher erfasst als ${bisher}` : ''}`);
-      if (!p.allergien) allergienUebernehmen(p, s.patienten.filter((x) => x.uid === uid).reverse());
+      if (!p.allergien) allergienUebernehmen(p, faelle);
     },
     'nfz/anliegen': (b) => {
       const p = von(s.patienten, b.patientId);

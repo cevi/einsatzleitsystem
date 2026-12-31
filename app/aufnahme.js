@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Armband } from './armband.js';
 import { felder, uhr } from './daten.js';
 import { Icon } from './lucide.js';
+import { Personenfrage } from './personenfrage.js';
 import { Grund, Ortswahl, Sichtung, Sichtungszeichen, Wartezeit, besuch, dauer, drin, patientId, person, wartende } from './nfz-teile.js';
 
 /** Empfang: wer kommt, wer wartet, wer liegt wo. Medizinische Eintraege gehoeren auf die Seite «Behandlung». */
@@ -13,15 +14,15 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
   const neuerScan = () => { setScan(null); setNummer((n) => n + 1); };
   const waehle = (a) => { setAnmeldung(a); setZuletzt(null); neuerScan(); };
   const fertig = (id, text) => { waehle(null); setZuletzt({ id, text }); };
-  /** Ein Schritt der Aufnahme. Bleibt etwas zu klaeren (frueherer Fall, unbekanntes Band), fragt das Formular nach. */
+  /** Ein Schritt der Aufnahme. Bleibt etwas zu klaeren (dieselbe Person? frueherer Fall, unbekanntes Band), fragt das Formular nach. */
   const aufnehmen = async (body) => {
     const r = await tue('nfz/patientNeu', { ...body, anmeldungId: anmeldung?.id });
     if (!r) return;
     if (r.id) fertig(r.id, r.vorhanden ? 'ist schon aufgenommen' : 'ist aufgenommen');
-    else { setZuletzt(null); setScan({ uid: body.uid, ...r }); }
+    else { setZuletzt(null); setScan({ uid: body.uid, dieselbe: body.dieselbe, andere: body.andere, bisher: scan?.pruefen?.name, ...r }); }
   };
   const weiterMit = async ({ fall, anliegen }) => {
-    if (fall === 'neu') return aufnehmen({ uid: scan.uid, neuerFall: true, anliegen });
+    if (fall === 'neu') return aufnehmen({ uid: scan.uid, dieselbe: scan.dieselbe, neuerFall: true, anliegen });
     if (await tue('nfz/wiederoeffnen', { patientId: fall, anliegen, anmeldungId: anmeldung?.id })) fertig(Number(fall), 'ist aufgenommen, der frühere Fall läuft weiter');
   };
   const wartend = wartende(d), neu = zuletzt && d.patienten.find((x) => x.id === zuletzt.id && !x.geschlossen);
@@ -48,6 +49,8 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
           <button className="haupt">Weiter</button>
           <button type="button" onClick={() => { setZuletzt(null); setScan({ ohneBand: true }); }}>Ohne Armband …</button>
         </Armband>
+        : scan.pruefen ? <Personenfrage frage={scan.pruefen} abbrechen={neuerScan}
+          ja={() => aufnehmen({ uid: scan.uid, dieselbe: scan.pruefen.id })} nein={() => aufnehmen({ uid: scan.uid, andere: scan.pruefen.id })} />
         : scan.auswahl ? <form className="aufnahme" onSubmit={(ev) => weiterMit(felder(ev))}>
           <p><b>{scan.name}</b> war schon hier. Womit geht es weiter?</p>
           {scan.auswahl.map((f) => <div key={f.id} className="fallwahl"><label><input type="radio" name="fall" value={f.id} required />
@@ -58,8 +61,8 @@ export default function Aufnahme({ d, tue, oeffnen, anmeldung, setAnmeldung }) {
           <input name="anliegen" placeholder="Grund des Besuchs, z.B. Verbandswechsel" aria-label="Grund des Besuchs" defaultValue={anmeldung?.stichwort} required />
           <button className="haupt">Aufnehmen</button><button type="button" onClick={neuerScan}>Abbrechen</button>
         </form>
-        : <form className="aufnahme" onSubmit={(ev) => aufnehmen({ ...felder(ev), uid: scan.uid, ohneBand: scan.ohneBand })}>
-          <p>{scan.unbekannt ? 'Dieses Armband steht nicht in der Personenliste. Bitte den Namen erfassen.' : 'Nur wenn kein Armband da ist. Es lässt sich im Fall später nachtragen.'}</p>
+        : <form className="aufnahme" onSubmit={(ev) => aufnehmen({ ...felder(ev), uid: scan.uid, andere: scan.andere, ohneBand: scan.ohneBand })}>
+          <p>{scan.andere ? `Das Armband gehörte bisher ${scan.bisher}. Bitte den Namen der Person erfassen, die jetzt da ist.` : scan.unbekannt ? 'Dieses Armband steht nicht in der Personenliste. Bitte den Namen erfassen.' : 'Nur wenn kein Armband da ist. Es lässt sich im Fall später nachtragen.'}</p>
           <input name="name" placeholder={scan.unbekannt ? 'Name' : 'Name, leer = Unbekannt'} aria-label="Name" required={scan.unbekannt} autoFocus />
           <input name="anliegen" placeholder="Grund des Besuchs" aria-label="Grund des Besuchs" defaultValue={anmeldung?.stichwort} />
           <button className="haupt">Aufnehmen</button><button type="button" onClick={neuerScan}>Abbrechen</button>

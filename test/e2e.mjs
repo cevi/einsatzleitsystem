@@ -1,6 +1,6 @@
 // Gegen einen laufenden Server mit frischer Datenbank: npm test
 import assert from 'node:assert/strict';
-import { liesBand } from '../lib/band.js';
+import { bandperson, liesBand, personenfrage } from '../lib/band.js';
 import { nummer, passt, vonFrueher } from '../lib/adressen.js';
 import { ZUGEORDNET, aktionen, bereichVon } from '../lib/admin.js';
 import { createSession, signieren } from '../lib/auth.js';
@@ -351,7 +351,8 @@ await nfzTue('entlassen', { grundId: HEIM, patientId: triage });
 
 // Akte wieder öffnen
 ok((await nfzTue('eintrag', { patientId: p, art: 'befund', text: 'x' }))[0], 409, 'Geschlossene Akte nimmt keine Einträge an');
-const scan = async (body) => (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6', ...body } })).data;
+const liesAb = async (body) => (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6', ...body } })).data;
+const scan = async (body) => { const r = await liesAb(body); return r.pruefen ? liesAb({ ...body, dieselbe: r.pruefen.id }) : r; }; // bestaetigt, dass es dieselbe Person ist
 const nochmals = await scan();
 ok([nochmals.name, nochmals.auswahl.map((f) => [f.id, f.entlassungsgrund_id])], ['Anna Muster', [[p, HEIM]]], 'Bekanntes Armband bietet den früheren Fall zur Auswahl an');
 await call('ez/patientAnmelden', { cookie: ez, body: { einsatzId: brand, einschaetzung: 'Wunde nässt' } });
@@ -522,12 +523,43 @@ ok([(await kranker(messung)).allergien, await allergie(messung, ''), (await kran
 ok([await allergie(messung, ' Penicillin '), (await letzterEintrag()).text, await allergie(messung, 'Penicillin'), (await letzterEintrag()).text, (await allergie(messung))[0], (await allergie(messung, 'x'.repeat(501)))[0]], [200, 'Allergien: keine bekannt → Penicillin', 200, 'Allergien bestätigt: Penicillin', 400, 400], 'Allergien ändern und bestätigen, das Protokoll behält beides');
 await nfzTue('armband', { patientId: messung, uid: '04ABAB00000001' }); await nfzTue('entlassen', { grundId: HEIM, patientId: messung });
 ok((await allergie(messung, 'x'))[0], 409, 'Nach der Entlassung bleiben die Allergien stehen');
-const folgefall = (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04ABAB00000001', neuerFall: true, anliegen: 'Husten' } })).data.id;
+const folgefall = (await scan({ uid: '04ABAB00000001', neuerFall: true, anliegen: 'Husten' })).id;
 ok([(await kranker(folgefall)).allergien, (await protokollVon(folgefall)).at(-1).text], ['Penicillin', 'Allergien aus früherem Fall übernommen: Penicillin'], 'Bekannte Allergien kommen in den nächsten Fall');
 await allergie(folgefall, ''); await nfzTue('entlassen', { grundId: HEIM, patientId: folgefall });
-const dritter = (await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04ABAB00000001', neuerFall: true } })).data.id;
+const dritter = (await scan({ uid: '04ABAB00000001', neuerFall: true })).id;
 ok((await kranker(dritter)).allergien, 'Penicillin', 'Eine früher genannte Allergie geht nicht durch «keine bekannt» in einem späteren Fall verloren');
 await nfzTue('entlassen', { grundId: HEIM, patientId: dritter }); await nfzTue('wiederoeffnen', { patientId: messung, anliegen: 'Schwindel' });
+
+// Dieselbe Person? Ein Armband kann weitergegeben werden
+const weiter = { uid: '04CCCCCCCCCC01' }, gehtMit = async (id, a) => { await allergie(id, a); await nfzTue('entlassen', { grundId: HEIM, patientId: id }); };
+const erste = (await liesAb({ ...weiter, name: 'Erste Person', anliegen: 'Ausschlag' })).id;
+await gehtMit(erste, 'Erdnuss');
+const { pruefen } = await liesAb(weiter);
+ok([Object.keys(pruefen).sort(), pruefen.id, pruefen.name, Boolean(pruefen.geschlossen), pruefen.liste], [['geburtsdatum', 'geschlossen', 'hof', 'id', 'liste', 'name'], erste, 'Erste Person', true, null], 'Armband mit früherem Fall fragt nach der Person und nennt nichts Medizinisches');
+ok([(await liesAb({ ...weiter, neuerFall: true, anliegen: 'x' })).pruefen?.id, (await liesAb({ ...weiter, dieselbe: p, neuerFall: true })).pruefen?.id], [erste, erste], 'Ohne Bestätigung des gezeigten Falls entsteht kein neuer');
+ok([await liesAb({ ...weiter, andere: erste }), (await kranker(erste)).uid], [{ unbekannt: true }, weiter.uid], 'Andere Person: zuerst der Name, bis dahin ändert sich nichts');
+const gewechselt = { ...weiter, andere: erste, name: 'Zweite Person', anliegen: 'Husten' }, zweitePerson = (await liesAb(gewechselt)).id;
+ok([(({ name, allergien, uid }) => [name, allergien, uid])(await kranker(zweitePerson)), (({ name, allergien, uid }) => [name, allergien, uid])(await kranker(erste))], [['Zweite Person', null, weiter.uid], ['Erste Person', 'Erdnuss', null]], 'Allergien der vorherigen Person kommen nicht mit, ihr Fall ist vom Armband gelöst');
+ok((await protokollVon(erste)).at(-1).text, `Armband ${weiter.uid} gehört jetzt einer anderen Person und ist von diesem Fall gelöst`, 'Das Protokoll des früheren Falls hält es fest');
+ok([await liesAb(gewechselt), await liesAb(weiter)], [{ id: zweitePerson, vorhanden: true }, { id: zweitePerson, vorhanden: true }], 'Doppelt gesendet oder gleich nochmals gelesen ergibt keinen zweiten Fall');
+await db('els_nfz', 'nfz_dev', `UPDATE medizin.patient SET seit = seit - interval '1 minute' WHERE id = ${zweitePerson}`);
+const laeuft = await liesAb(weiter);
+ok([laeuft.pruefen?.id, laeuft.pruefen?.geschlossen, await liesAb({ ...weiter, dieselbe: zweitePerson })], [zweitePerson, null, { id: zweitePerson, vorhanden: true }], 'Auch bei laufendem Fall fragt das System später nach');
+await gehtMit(zweitePerson, 'Latex');
+const nachtrag = async (body) => (await call('nfz/armband', { cookie: nfz, body: { ...weiter, ...body } })).data;
+const drittePerson = (await liesAb({ ohneBand: true, name: 'Dritte Person' })).id;
+ok([(await nachtrag({ patientId: drittePerson })).pruefen?.name, (await kranker(drittePerson)).uid], ['Zweite Person', null], 'Nachtragen fragt ebenfalls nach der Person');
+await nachtrag({ patientId: drittePerson, andere: zweitePerson });
+ok([(({ name, allergien, uid }) => [name, allergien, uid])(await kranker(drittePerson)), (await kranker(zweitePerson)).uid], [['Dritte Person', null, weiter.uid], null], 'Nachgetragen für eine andere Person: ohne fremde Allergien');
+await gehtMit(drittePerson, 'Pollen');
+const viertes = (await liesAb({ ohneBand: true })).id;
+await nachtrag({ patientId: viertes, dieselbe: drittePerson });
+ok((({ name, allergien, uid }) => [name, allergien, uid])(await kranker(viertes)), ['Dritte Person', 'Pollen', weiter.uid], 'Nachgetragen für dieselbe Person: Name und Allergien kommen mit');
+await nfzTue('entlassen', { grundId: HEIM, patientId: viertes });
+const annaFall = { id: 1, name: 'Anna', geburtsdatum: null, hof: null, geschlossen: 'x', allergien: 'y' }, annaListe = { name: 'Anna Muster', geburtsdatum: '2012-04-03', hof: 'Hof' }, beatListe = { name: 'Beat Beispiel', geburtsdatum: null, hof: null };
+ok([personenfrage([annaFall], annaListe).liste, personenfrage([annaFall], beatListe).liste], [null, beatListe], 'Nennt die Personenliste jemand anderen, zeigt es die Rückfrage');
+ok([bandperson([annaFall], annaListe), bandperson([annaFall], beatListe), bandperson([annaFall], beatListe, true), bandperson([annaFall], annaListe, true), bandperson([annaFall], undefined, true), bandperson([], beatListe), bandperson([], undefined)].map((x) => x?.name ?? null),
+  ['Anna Muster', 'Anna', 'Beat Beispiel', null, null, 'Beat Beispiel', null], 'Name für den neuen Fall kommt nie von der falschen Person');
 
 // Fotos
 const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64')}`;
@@ -697,7 +729,7 @@ const loesche = (c, rest, cookie = admin) => call('admin/datenLoeschen', { cooki
 ok([(await call('admin/loeschcode', { cookie: ez, body: { umfang: 'alles' } })).status, (await loesche({ id: 'x', code: 'x' }, {}, ez)).status], [403, 403], 'EZ kann keine Daten löschen');
 const vorher = (await lageEz()).einsaetze.length;
 let c = await code('einsatzdaten');
-ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 14, 2], 'Umfang wird vor dem Löschen angezeigt');
+ok([c.bestand.einsaetze, c.bestand.patienten, c.bestand.raeume], [vorher, 18, 2], 'Umfang wird vor dem Löschen angezeigt');
 ok([(await loesche(c, { code: 'FALSCH' })).status, (await loesche(c)).status], [400, 409], 'Falscher Code löscht nichts und verbraucht den Code');
 ok((await loesche(await code('einsatzdaten'), { verstanden: undefined })).status, 400, 'Ohne Bestätigung wird nichts gelöscht');
 const andere = (await call('login', { body: { name: 'Andere Admin', rolle: 'admin' } })).cookie;
