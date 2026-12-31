@@ -89,7 +89,7 @@ app/                  # Oberfläche und API (Next.js App Router)
 +-- (module)/         # Adressen der Module, alle zeigen modul.js
 +-- karte/            # Karte der Einsatzzentrale mit Lagerplan
 +-- wallboard/        # Anzeige für einen Bildschirm an der Wand
-+-- rapport/          # Tagesrapport
++-- rapport/          # Tagesrapport und Gesamtstatistik
 +-- foto/             # Fotos mit dem Smartphone erfassen
 +-- uebergabe/        # Übergabeprotokoll zum Ausdrucken
 +-- anleitung/        # Anleitungen, Filme und deren Prüfung
@@ -160,7 +160,7 @@ zur ersten Seite der eigenen Rolle.
 | Adresse | Seite | Rolle |
 |---|---|---|
 | `/einsatzzentrale`, `/einsatzzentrale/12` | Dispatch, einzelner Einsatz | Einsatzzentrale, Leitung |
-| `/karte`, `/wallboard`, `/rapport` | Lagekarte, Wallboard, Tagesrapport | Einsatzzentrale, Leitung |
+| `/karte`, `/wallboard`, `/rapport`, `/rapport/gesamt` | Lagekarte, Wallboard, Tagesrapport, Gesamtstatistik | Einsatzzentrale, Leitung |
 | `/notfallzentrum` | Aufnahme und Räume | Notfallzentrum |
 | `/behandlung`, `/behandlung/12` | Behandlung, einzelner Fall | Notfallzentrum |
 | `/lagerapotheke` | Lagerapotheke | Notfallzentrum |
@@ -192,6 +192,8 @@ dunkler Ansicht und, für Einsatzzentrale und Leitung, Wallboard und Tagesrappor
 ### Administration
 
 - Verwaltet Einheiten, Status, Einsatzmaske, Listen, das Notfallzentrum, Logos und die Rollen.
+- «Testdaten» füllt ein leeres System mit zwei erfundenen Lagerwochen, um es zu zeigen. Mit dem Beginn der Veranstaltung
+  löschen sie sich selbst und sind danach gesperrt.
 - «Daten löschen» entfernt nach einer Übung alle Einsatz- und Patientendaten oder sämtliche Daten.
 - Neue Seiten kommen im Code in `MENUE` in `app/admin.js`, die Adresse ergibt sich daraus.
 
@@ -226,6 +228,8 @@ docker compose -p els-test down --volumes
 
 `npm run test:anleitungen` prüft die Anleitungen auf dieselbe Weise. Auch dieser Lauf braucht eine frische Datenbank, also
 dazwischen aufräumen und die Umgebung neu starten.
+
+`npm run test:testdaten` prüft ohne Server und Datenbank, ob die erfundenen Lagerwochen zu jeder Tageszeit stimmig sind.
 
 ## Umgebungsvariablen
 

@@ -43,6 +43,8 @@ const vor = (min) => feldzeit(Date.now() - min * 60_000), PDF = `data:applicatio
 const befehle = [...[...AUSGANGSLAGE, ...FILME.flatMap((t) => t.film.vorher ?? [])].filter(([was]) => was !== 'zeit'),
   ['v1/notrufe', { externalId: 'b1', fallnummer: 'F-1', name: 'Beat', telefon: '079', text: 'Hilfe', lat: 46.5, lng: 8.3, genauigkeit: 12 }],
   ['ez/einsatzNeu', { felder: { 1: 'Sturz', 2: '1', 3: 'Auftrag', 4: 'Kirche', 5: '1' }, einheiten: [1], notrufId: 1 }],
+  ['v1/notrufe', { externalId: 'b2', fallnummer: 'F-2', name: 'Cora', telefon: '078', text: 'Auch gesehen', lat: 46.5, lng: 8.3, genauigkeit: 9 }],
+  ['ez/notrufLoesen', { einsatzId: 3, notrufId: 1 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufLoesen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }],
   ['ez/einsatzNeu', { felder: { 1: 'Ohne Art' } }], ['ez/disponieren', { einsatzId: 2, einheitId: 1 }], ['ez/disponieren', { einsatzId: 2, einheitId: 3 }],
   ['ez/status', { einheitId: 3, statusId: 4 }], ['ez/status', { einheitId: 3, statusId: 1 }], ['ez/standort', { einsatzId: 2, lat: 46.501, lng: 8.299 }],
   ['ez/journal', { einsatzId: '', text: 'Allgemein' }], ['ez/patientAnmelden', { einsatzId: 3, einschaetzung: '' }], ['ez/abschliessen', { einsatzId: 2, abschlussartId: 2 }],
@@ -62,11 +64,11 @@ const befehle = [...[...AUSGANGSLAGE, ...FILME.flatMap((t) => t.film.vorher ?? [
   ['nfz/infusionNeu', { patientId: 5, zugang: 'i.v.', ort: 'Hand', seite: 'links', loesung: 'nichts', beginn: vor(30) }], ['nfz/infusionNeu', { patientId: 5, zugang: 'i.o.', ort: 'Sonstiges', ort_text: 'Brustbein', loesung: 'NaCl 0.9%' }], ['nfz/infusionNeu', { patientId: 5, zugang: 'i.v.', ort: 'Hand', loesung: 'nichts' }],
   ['nfz/infusionAendern', { patientId: 5, id: 2, version: 1, zugang: 'i.v.', ort: 'Unterarm', seite: 'rechts', loesung: 'Ringerfundin', beginn: vor(30), ende: vor(3), zeitpunkt: vor(20) }], ['nfz/allergien', { patientId: 5, allergien: 'keine' }], ['nfz/uebergabeprotokoll', { patientId: 5, an: 'Rettung', ziel: 'Spital', text: '' }],
   ['nfz/entlassen', { patientId: 5, grundId: 2, text: 'Kontrolle' }], ['nfz/grundKorrigieren', { patientId: 5, grundId: 1, begruendung: 'Vertippt' }], ['nfz/patientNeu', { uid: '04C0A100000009', neuerFall: true, anliegen: 'Husten' }],
-  ['admin/stichwortSpeichern', { name: 'Vermisst', artId: 2, prio: 1 }], ['admin/sichtungsstufeSpeichern', { id: 4, name: 'Normal', farbe: '#112233', wartezeit: '60', reevaluation: '', beschreibung: 'x' }], ['admin/wartezeitWarnungSpeichern', { prozent: '70' }], ['admin/feldOrdnen', { ids: [1, 4, 2, 3, 5, 6, 7] }], ['admin/raumSpeichern', { name: 'Liegezelt', typId: 4, plaetze: 4 }],
+  ['admin/stichwortSpeichern', { name: 'Vermisst', artId: 2, prio: 1 }], ['admin/sichtungsstufeSpeichern', { id: 4, name: 'Normal', farbe: '#112233', wartezeit: '60', reevaluation: '', beschreibung: 'x' }], ['admin/wartezeitWarnungSpeichern', { prozent: '70' }], ['admin/veranstaltungSpeichern', { beginn: '2027-07-19', ende: '2027-07-30' }], ['admin/feldOrdnen', { ids: [1, 4, 2, 3, 5, 6, 7] }], ['admin/raumSpeichern', { name: 'Liegezelt', typId: 4, plaetze: 4 }],
 ];
 // Zeiten, Verfasser und Listenreihenfolge duerfen abweichen, sonst nichts, was die Filme zeigen
 const gleich = (wert) => (Array.isArray(wert) ? wert.map(gleich).sort((a, b) => (a?.id ?? 0) - (b?.id ?? 0))
-  : wert && typeof wert === 'object' ? Object.fromEntries(Object.entries(wert).filter(([k, v]) => v !== null && !['jetzt', 'zeit', 'geprueft', 'geaendert', 'geaendert_von', 'autor', 'eingang', 'eroeffnet', 'seit', 'entlassen', 'zuletzt', 'beginn'].includes(k)).map(([k, v]) => [k, ['geschlossen', 'ende'].includes(k) ? Boolean(v) : gleich(v)]).sort(([a], [b]) => a.localeCompare(b))) : wert);
+  : wert && typeof wert === 'object' ? Object.fromEntries(Object.entries(wert).filter(([k, v]) => v !== null && !['jetzt', 'zeit', 'geprueft', 'geaendert', 'geaendert_von', 'autor', 'eingang', 'zugeordnet', 'eroeffnet', 'seit', 'entlassen', 'zuletzt', 'beginn'].includes(k)).map(([k, v]) => [k, ['geschlossen', 'ende'].includes(k) ? Boolean(v) : gleich(v)]).sort(([a], [b]) => a.localeCompare(b))) : wert);
 // Felder, die nur das Beispiel kennt, sieht die Oberflaeche nie
 const ohneMehr = (film, echt) => (Array.isArray(film) && Array.isArray(echt) ? film.map((f, i) => ohneMehr(f, echt.find((e) => e?.id && e.id === f?.id) ?? echt[i]))
   : film && echt && typeof film === 'object' && typeof echt === 'object' ? Object.fromEntries(Object.entries(film).filter(([k]) => k in echt).map(([k, v]) => [k, ohneMehr(v, echt[k])])) : film);
@@ -77,7 +79,7 @@ const vergleiche = async (pfad, body, teil = (x) => x) => {
   try { assert.deepEqual(film, echt); } catch (e) { abweichungen.push(`${pfad} ${body ? JSON.stringify(body) : ''}\n${e.message}`); }
 };
 for (const [pfad, body] of befehle) await vergleiche(pfad, body);
-await vergleiche('ez/lage', undefined, ({ notrufe, einsaetze, einheiten, status, formular, arten, abschlussarten, stichwoerter }) => ({ notrufe, einsaetze, einheiten, status, formular: formular.map((f) => f.name), arten, abschlussarten, stichwoerter }));
+await vergleiche('ez/lage', undefined, ({ notrufe, weitereNotrufe, einsaetze, einheiten, status, formular, arten, abschlussarten, stichwoerter }) => ({ notrufe, weitereNotrufe, einsaetze, einheiten, status, formular: formular.map((f) => f.name), arten, abschlussarten, stichwoerter }));
 await vergleiche('ez/journal?anzahl=100', undefined, ({ eintraege }) => eintraege.map((j) => [j.einsatz_id, j.text, j.automatisch]).slice(0, 20));
 await vergleiche('nfz/uebersicht');
 await vergleiche('nfz/lagerapotheke');

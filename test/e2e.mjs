@@ -35,7 +35,7 @@ const startwerte = async () => {
   const nummer = (id) => s.status.find((x) => x.id === id).nummer;
   const raumname = (id) => s.raumstatus.find((x) => x.id === id).name;
   return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung, status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
-    logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss)] };
+    logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss), s.einstellung.beginn, s.einstellung.ende] };
 };
 const frisch = await startwerte();
 // Ganzes Journal, aelteste zuerst, ueber alle Seiten
@@ -68,6 +68,19 @@ ok((await call('ez/status', { cookie: ez, body: { einheitId: 1, statusId: status
 ok((await call('ez/status', { cookie: ez, body: { einheitId: 2, statusId: statusId[4] } })).status, 409, 'Status 4 ohne Einsatz abgelehnt');
 ok((await call('admin/einheitLoeschen', { cookie: admin, body: { id: 1 } })).status, 409, 'Einheit im Einsatz ist nicht löschbar');
 
+// Zweite Meldung zum selben Ereignis
+const chat2 = (await call('v1/notrufe', { body: { externalId: 'chat-2', fallnummer: 'TEST-002', name: 'Zweite Person', telefon: '079 000 00 99', text: 'Jemand ist gestürzt', lat: 47.1, lng: 8.1 }, token: 'dev-token' })).data.id;
+const notrufTue = (aktion, notrufId, einsatzId = e) => call(`ez/notruf${aktion}`, { cookie: ez, body: { notrufId, einsatzId } });
+const zeilenZu = async (muster) => (await lageEz()).journal.filter((j) => j.einsatz_id === e && muster.test(j.text)).map((j) => j.text);
+ok((await Promise.all([notrufTue('Zuordnen', chat2), notrufTue('Zuordnen', chat2)])).map((x) => x.status).sort(), [200, 409], 'Notruf lässt sich nur einmal zuordnen');
+ok([await zeilenZu(/Weiterer Notruf/), (await lageEz()).notrufe.length, (await lageEz()).weitereNotrufe.map((n) => [n.id, n.einsatz_id])], [['Weiterer Notruf von Zweite Person zugeordnet (TEST-002, 079 000 00 99): Jemand ist gestürzt'], 0, [[chat2, e]]], 'Journal enthält Telefon und Meldetext, der Einsatz zeigt den Notruf');
+ok([(await notrufTue('Loesen', a.data.id)).status, (await notrufTue('Loesen', chat2, 9999)).status], [409, 409], 'Rückgängig nur für später zugeordnete Notrufe dieses Einsatzes');
+ok((await Promise.all([notrufTue('Loesen', chat2), notrufTue('Loesen', chat2)])).map((x) => x.status).sort(), [200, 409], 'Zuordnung rückgängig gemacht');
+ok([(await lageEz()).notrufe.map((n) => n.id), (await lageEz()).weitereNotrufe, (await zeilenZu(/rückgängig/)).length], [[chat2], [], 1], 'Notruf ist wieder offen, das Journal behält beide Schritte');
+const kurzEinsatz = (await neuerEinsatz({ stichwort: 'Kurz', art: HILFE })).data.id;
+await notrufTue('Zuordnen', chat2, kurzEinsatz);
+await call('ez/abschliessen', { cookie: ez, body: { einsatzId: kurzEinsatz, abschlussartId: (await lageEz()).abschlussarten[0].id } });
+ok((await notrufTue('Loesen', chat2, kurzEinsatz)).status, 409, 'Nach dem Abschluss lässt sich nichts mehr rückgängig machen');
 await call('ez/journal', { cookie: ez, body: { einsatzId: e, text: 'Person ansprechbar' } });
 await call('ez/patientAnmelden', { cookie: ez, body: { einsatzId: e, einschaetzung: 'Verdacht auf Handgelenkfraktur' } });
 
@@ -236,7 +249,7 @@ ok(await db('els_leitung', 'leitung_dev', 'SELECT einsatz.daten_loeschen(false)'
 const lageLeitung = (await call('ez/lage', { cookie: leitung })).data;
 ok([lageLeitung.rolle, (await journalVon(leitung)).length], ['leitung', (await lageEz()).journal.length], 'Leitung liest Lage und Journal');
 const versuche = [];
-for (const aktion of ['einsatzNeu', 'journal', 'status', 'disponieren', 'abschliessen', 'standort', 'patientAnmelden', 'notrufZuordnen'])
+for (const aktion of ['einsatzNeu', 'journal', 'status', 'disponieren', 'abschliessen', 'standort', 'patientAnmelden', 'notrufZuordnen', 'notrufLoesen'])
   versuche.push((await call(`ez/${aktion}`, { cookie: leitung, body: { text: 'x', einsatzId: 1 } })).status);
 ok(versuche, versuche.map(() => 403), 'Leitung kann nichts ändern');
 ok([(await call('nfz/uebersicht', { cookie: leitung })).status, (await call('admin/stammdaten', { cookie: leitung })).status], [403, 403], 'Leitung sieht weder Notfallzentrum noch Administration');
@@ -591,7 +604,7 @@ ok(['#aufnahme', '#behandlung', '#behandlung/12', '#behandlung/x', '#lagerapothe
 ok(['/behandlung/12', '/behandlung', '/behandlung/0', '/behandlung/-1', '/behandlung/12x', '/behandlung/99999999999'].map(nummer), [12, null, null, null, null, null], 'Nummer aus der Adresse');
 ok([passt('/behandlung/12', 'nfz'), passt('/behandlung/12', 'ez'), passt('/einsatzzentrale', 'leitung'), passt('/admin', 'nfz'), passt('/', 'nfz')], [true, false, true, false, true], 'Welche Rolle zu welcher Adresse gehört');
 const seite = async (pfad) => (await fetch(`${BASE}${pfad}`)).status;
-ok(await Promise.all(['/', '/einsatzzentrale', '/einsatzzentrale/12', '/karte', '/wallboard', '/rapport', '/notfallzentrum', '/behandlung', '/behandlung/12', '/lagerapotheke', '/uebergabe', '/uebergabe/12', '/foto', '/admin', '/admin/raeume', '/anleitung'].map(seite)), Array(16).fill(200), 'Jede Adresse lässt sich direkt öffnen');
+ok(await Promise.all(['/', '/einsatzzentrale', '/einsatzzentrale/12', '/karte', '/wallboard', '/rapport', '/rapport/gesamt', '/notfallzentrum', '/behandlung', '/behandlung/12', '/lagerapotheke', '/uebergabe', '/uebergabe/12', '/foto', '/admin', '/admin/raeume', '/anleitung'].map(seite)), Array(17).fill(200), 'Jede Adresse lässt sich direkt öffnen');
 ok(await Promise.all(['/gibtesnicht', '/notfallzentrum/12', '/behandlung/12/x'].map(seite)), [404, 404, 404], 'Unbekannte Adressen gibt es nicht');
 
 // Rolle wechseln: nur unter den eigenen Rollen, ohne die Anmeldung zu verlaengern
@@ -673,6 +686,49 @@ ok([nachLoeschen.raeume.length > 0, nachLoeschen.raeume.some((r) => r.kategorie 
 
 ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).status, 200, 'Personenliste zu den Armbändern bleibt');
 ok((await neuerEinsatz({ stichwort: 'Neu', art: HILFE })).data.id, 1, 'Einsatznummern beginnen wieder bei 1');
+
+// Notfallzentrum im Tagesrapport. Anna ist schon da, zu Fuss gekommen
+const rapport = async (tag, cookie = leitung) => (await call(`ez/rapport${tag ? `?tag=${tag}` : ''}`, { cookie })).data;
+const nimmAuf = async (body = { ohneBand: true }) => (await call('nfz/patientNeu', { cookie: nfz, body })).data.id;
+for (let i = 0; i < 2; i++) await call('ez/patientAnmelden', { cookie: ez, body: { einsatzId: 1, einschaetzung: '' } });
+const [melde1, melde2] = (await saal()).angemeldet, tagesraum = (await saal()).raeume[0];
+await nimmAuf({ uid: '04A1B2C3D4E5F6', anmeldungId: melde1.id });
+const verletzt = await nimmAuf({ ohneBand: true, anmeldungId: melde2.id }), zuFuss = await nimmAuf(), ungeduldig = await nimmAuf();
+const behandle = async (id) => {
+  await nfzTue('raumstatus', { raumId: tagesraum.id, statusId: rs.Frei }); await nfzTue('verlegen', { patientId: id, raumId: tagesraum.id });
+};
+// Zeiten in Minuten ab der Aufnahme, erst nach dem Entlassen gesetzt
+const setzeZeiten = (id, gesichtet, von, bis) => db('els_nfz', 'nfz_dev', `UPDATE medizin.aufnahme SET gesichtet = zeit + interval '${gesichtet} min', beendet = zeit + interval '${bis} min',
+  belegt = tstzmultirange(tstzrange(zeit + interval '${von} min', zeit + interval '${bis} min')) WHERE patient_id = ${id}`);
+
+for (const s of [3, 2]) await nfzTue('sichtung', { patientId: verletzt, sichtung: s });
+await behandle(verletzt); await nfzTue('sichtung', { patientId: verletzt, sichtung: 5 });
+await nfzTue('entlassen', { patientId: verletzt, grundId: HEIM }); await nfzTue('grundKorrigieren', { patientId: verletzt, grundId: gruende['An Rettungsdienst abgegeben'], begruendung: 'Vertippt' });
+await nfzTue('sichtung', { patientId: zuFuss, sichtung: 4 }); await behandle(zuFuss); await nfzTue('entlassen', { patientId: zuFuss, grundId: HEIM }); await nfzTue('entlassen', { patientId: ungeduldig, grundId: gruende['In Begleitung entlassen'] });
+await setzeZeiten(verletzt, 2, 12, 35); await setzeZeiten(zuFuss, 4, 30, 40);
+await nfzTue('wiederoeffnen', { patientId: verletzt, anliegen: 'Nachkontrolle' });
+const { nfz: heutige, ...restlich } = await rapport();
+ok((({ stufen: _, gruende: __, stunden, verlauf, spitze, ...x }) => ({ ...x, aufenthalt: Math.round(x.aufenthalt / 60) }))(heutige), { patienten: 4, besuche: 5, aus_einsaetzen: 2, einsaetze: 1, wartezeit: 1260, laengste: 1800, bis_sichtung: 180, aufenthalt: 35, entlassen: 3, ohne_behandlung: 1, noch_da: 2, ohne_platz: 2 }, 'Rapport zählt Patienten, Besuche, Herkunft und Wartezeit');
+ok(heutige.stufen.map((x) => [x.id, x.anzahl, x.median, x.im_ziel, x.gemessen]), [[1, 0, null, 0, 0], [2, 1, 720, 0, 1], [3, 0, null, 0, 0], [4, 1, 1800, 1, 1], [5, 0, null, 0, 0], [null, 3, null, 0, 0]], 'Sichtung gilt vom Beginn der Behandlung, das Ziel der Stufe wird verglichen');
+ok(heutige.gruende.map((x) => [x.name, x.anzahl]), [['An Rettungsdienst abgegeben', 1], ['Behandelt / entlassen', 1], ['In Begleitung entlassen', 1]], 'Entlassungen bleiben gezählt, auch wenn der Fall wieder aufgeht');
+ok([(await rapport(gestern)).nfz.patienten, (await rapport(gestern)).nfz.noch_da, 'nfz' in (await stat()), restlich.zahlen.eroeffnet], [0, 0, false, 1], 'Vortag ist leer, das Wallboard erhält Sichtung und Entlassungen nicht');
+ok(JSON.stringify(heutige).match(/Muster|Nachkontrolle|Neu"/), null, 'Rapport enthält weder Namen noch Gründe des Besuchs');
+ok((await Promise.all([nfz, admin, undefined].map((cookie) => call('ez/rapport', { cookie })))).map((x) => x.status), [403, 403, 401], 'Rapport nur für Einsatzzentrale und Leitung');
+ok([await db('els_nfz', 'nfz_dev', 'SELECT core.notfallzentrum_bericht(now(), now(), current_date)'), await db('els_leitung', 'leitung_dev', 'SELECT * FROM medizin.aufnahme')], ['42501', '42501'], 'DB: Leitung ruft nur die Zahlen ab, keine Besuche');
+const summe = (l) => l.reduce((a, b) => a + b, 0);
+ok([heutige.spitze.anzahl, summe(heutige.stunden), heutige.verlauf.length, heutige.verlauf.at(-1).anzahl, summe(heutige.verlauf.map((v) => v.anzahl))], [2, 5, 14, 4, 4], 'Höchste Belegung, Aufnahmen nach Stunde und Verlauf über 14 Tage');
+// Zeitraum der Veranstaltung und Gesamtstatistik
+const gesamt = async (cookie = leitung) => (await call('ez/gesamtstatistik', { cookie })).data, tagAb = (n) => new Date(Date.parse(`${restlich.tag}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+ok([(await gesamt()).erster, 'zahlen' in (await gesamt())], [null, false], 'Ohne Zeitraum keine Gesamtstatistik');
+const lager = (beginn, ende, cookie) => verwalte('veranstaltungSpeichern', { beginn, ende }, cookie);
+ok([await lager(tagAb(0), ''), await lager(tagAb(1), tagAb(0)), await lager('2027-02-30', '2027-03-02'), await lager(tagAb(0), tagAb(60)), await lager(tagAb(0), tagAb(1), leitung)], [400, 400, 400, 400, 403], 'Ungültiger Zeitraum abgelehnt, nur die Administration legt ihn fest');
+ok([await lager(tagAb(1), tagAb(2)), (await gesamt()).erster, 'zahlen' in (await gesamt())], [200, tagAb(1), false], 'Vor dem Beginn nur der Zeitraum');
+ok(await lager(tagAb(-1), tagAb(1)), 200, 'Zeitraum lässt sich ändern');
+const ganz = await gesamt(ez);
+ok([ganz.tage, ganz.bisher, ganz.verlauf.map((v) => v.tag), ganz.zahlen.eroeffnet, ganz.einsaetze, ganz.nfz.verlauf.map((v) => v.anzahl)], [3, 2, [-1, 0, 1].map(tagAb), restlich.zahlen.eroeffnet, [], [0, 4, 0]], 'Gesamtstatistik umfasst genau die Tage der Veranstaltung');
+ok((({ verlauf, ...x }) => x)(ganz.nfz), (({ verlauf, ...x }) => x)(heutige), 'Notfallzentrum rechnet über die Veranstaltung gleich wie am einzelnen Tag');
+ok([await lager(tagAb(-3), tagAb(-1)), (await gesamt()).nfz.patienten, (await gesamt()).zahlen.eroeffnet], [200, 0, 0], 'Was nach dem Ende geschieht, zählt nicht mit');
+ok((await Promise.all([nfz, admin, undefined].map((cookie) => call('ez/gesamtstatistik', { cookie })))).map((x) => x.status), [403, 403, 401], 'Gesamtstatistik nur für Einsatzzentrale und Leitung');
 await verwalte('zuordnungSpeichern', gruppe);
 await verwalte('statusSpeichern', { nummer: 9, name: 'Eigener Status', farbe: '#123456', kategorie: 'bereit' });
 await verwalte('entlassungsgrundSpeichern', { name: 'Eigener Grund', icon: 'heart', aktiv: 'on' });
@@ -683,3 +739,38 @@ ok(await startwerte(), frisch, 'Einstellungen entsprechen einer frischen Install
 ok((await stamm()).zuordnungen.length, 1, 'Rollenzuordnung bleibt');
 ok([(await apotheke()).lager, (await apotheke()).verzeichnis.anzahl], [[], 5003], 'Lagerapotheke ist leer, das Verzeichnis von Swissmedic bleibt');
 ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).data, { unbekannt: true }, 'Personenliste ist gelöscht');
+
+// Testdaten zur Demonstration. Das System ist jetzt leer
+const testdaten = (aktion, cookie) => call(`admin/testdaten${aktion}`, { cookie: cookie ?? admin, body: {} });
+const nurStatus = async (...antworten) => (await Promise.all(antworten)).map((x) => x.status);
+ok([(await testdaten('Aktivieren')).data.fehler.slice(0, 32), ...await nurStatus(testdaten('Aktivieren', ez), testdaten('Entfernen', leitung), testdaten('Entfernen'))], ['Zuerst unter «Veranstaltung» den', 403, 403, 409], 'Testdaten brauchen einen Beginn und die Administration');
+await lager(tagAb(0), tagAb(3));
+ok([(await testdaten('Aktivieren')).data.fehler, await db('els_admin', 'stamm_dev', "SELECT core.testdaten_anlegen('{}')"), await db('els_ez', 'ez_dev', "SELECT core.testdaten_anlegen('{}')")], ['Die Veranstaltung hat begonnen. Testdaten sind nicht mehr möglich', 'P0001', '42501'], 'Ab dem Beginn sperrt auch die Datenbank');
+await lager(tagAb(5), tagAb(18));
+const echt = (await call('ez/einsatzNeu', { cookie: ez, body: { felder: { [(await lageEz()).formular.find((f) => f.schluessel === 'stichwort').id]: 'Echt', [(await lageEz()).formular.find((f) => f.schluessel === 'art').id]: String((await lageEz()).arten[0].id) } } })).status;
+ok([echt, (await testdaten('Aktivieren')).data.fehler.slice(0, 13), (await lageEz()).einsaetze.length], [200, 'Es gibt schon', 1], 'Neben echten Einsätzen gibt es keine Testdaten');
+await loesche(await code('einsatzdaten'));
+await verwalte('einheitSpeichern', { name: 'Sani 7', typId: (await stamm()).typen.find((t) => t.name === 'Sanität').id });
+await verwalte('raumSpeichern', { name: 'Eigener Raum', typId: (await stamm()).raumtypen[0].id, plaetze: 1 });
+const notiz = await call('ez/journal', { cookie: ez, body: { text: 'Notiz von vorher' } });
+const eigener = (await stamm()).raeume[0].id;
+ok([notiz.status, (await testdaten('Aktivieren')).status], [200, 200], 'Testdaten aktiviert');
+const zeigt = await lageEz(), zeigtSaal = await saal(), demoRapport = await rapport(), demoGesamt = await gesamt();
+ok([zeigt.einsaetze.length > 80, zeigt.einsaetze.filter((e) => !e.geschlossen).length, zeigt.notrufe.length, zeigtSaal.patienten.length > 350, zeigtSaal.patienten.filter((p) => !p.geschlossen).length, zeigtSaal.angemeldet.length], [true, 3, 2, true, 9, 1], 'Zwei Wochen Betrieb, ein Teil davon läuft gerade');
+ok(zeigt.einheiten.filter((u) => (u.kategorie === 'im_einsatz') !== Boolean(u.einsatz_id)).length + zeigtSaal.raeume.filter((r) => zeigtSaal.patienten.filter((p) => p.raum_id === r.id).length > r.plaetze).length, 0, 'Einheiten und Räume passen zu Einsätzen und Patienten');
+ok([demoGesamt.tage, demoGesamt.bisher, demoGesamt.verlauf.every((v) => v.anzahl > 0), demoGesamt.nfz.verlauf.slice(0, 13).every((v) => v.anzahl > 10), demoRapport.nfz.noch_da], [14, 14, true, true, 9], 'Rapport und Gesamtstatistik zeigen die Testdaten');
+ok([(await call('version')).data.testdaten, (await stamm()).testdaten.beginn], [tagAb(5), tagAb(5)], 'Jede Seite erfährt, dass Testdaten aktiv sind');
+const jemand = zeigtSaal.patienten.find((p) => p.anliegen === 'Allergische Reaktion'), jemandAkte = (await call(`nfz/akte/${jemand.id}`, { cookie: nfz })).data;
+ok([jemand.allergien, jemandAkte.sauerstoff.length, jemandAkte.infusion.length, ['einschaetzung', 'sampler', 'vitalwerte', 'medikament', 'uebergabe'].every((a) => jemandAkte.protokoll.some((l) => l.art === a))], ['Wespengift', 1, 1, true], 'Patientenakten sind vollständig');
+const laufend = zeigt.einsaetze.find((e) => !e.geschlossen);
+ok([(await call('ez/journal', { cookie: ez, body: { einsatzId: laufend.id, text: 'Während der Vorführung' } })).status, (await call('nfz/entlassen', { cookie: nfz, body: { patientId: zeigtSaal.patienten.find((p) => p.raum_id).id, grundId: zeigtSaal.entlassungsgruende[0].id } })).status,
+  (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true } })).status], [200, 200, 200], 'Mit Testdaten lässt sich normal arbeiten');
+ok([(await testdaten('Aktivieren')).status, (await saal()).patienten.filter((p) => !p.geschlossen).length, (await lageEz()).journal.filter((j) => j.text === 'Notiz von vorher').length], [200, 9, 1], 'Auffrischen ersetzt nur die Testdaten');
+ok(await lager('', ''), 409, 'Ohne Beginn blieben sie für immer, darum abgelehnt');
+ok(await lager(tagAb(0), tagAb(13)), 200, 'Beginn erreicht');
+const [danach] = await Promise.all([lageEz(), saal(), lageEz(), saal()]), leerer = await stamm();
+ok([danach.einsaetze.length, danach.notrufe.length, (await saal()).patienten.length, danach.einheiten.map((u) => [u.name, u.kategorie]), leerer.raeume.map((r) => r.id), (await apotheke()).lager.length], [0, 0, 0, [['Sani 7', 'bereit']], [eigener], 0], 'Ab dem Beginn sind alle Testdaten weg, Eigenes bleibt');
+ok([danach.journal.filter((j) => j.text === 'Notiz von vorher').length, danach.journal.filter((j) => /automatisch gelöscht/.test(j.text)).length, danach.journal.filter((j) => j.einsatz_id).length], [1, 1, 0], 'Journal von vorher bleibt, das Löschen steht einmal darin');
+ok([(await testdaten('Aktivieren')).status, (await call('version')).data.testdaten, (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true } })).data.id], [409, null, 1], 'Danach keine Testdaten mehr, die Nummern beginnen bei 1');
+await lager(tagAb(2), tagAb(3)); await lager(tagAb(0), tagAb(3)); await call('version');
+ok((await saal()).patienten.length, 1, 'Echte Daten bleiben, auch wenn der Beginn erreicht ist');

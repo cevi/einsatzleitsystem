@@ -69,5 +69,6 @@
   {"id":4,"name":"Herzfrequenz","typ":"zahl","einheit":"/min","min":0,"max":300,"aktiv":true,"position":4},
   {"id":5,"name":"Sauerstoffsättigung","typ":"zahl","einheit":"%","min":0,"max":100,"aktiv":true,"position":5},
   {"id":6,"name":"Bemerkung","typ":"text","einheit":"","min":null,"max":null,"aktiv":true,"position":6}],
+"testdaten": null,
 "einstellung": {"status_disposition":3,"status_abschluss":1}
 }
