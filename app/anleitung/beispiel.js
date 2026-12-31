@@ -5,6 +5,7 @@ import { ADMINBEREICHE, einsatzId, notruftext, uebergabetext } from '../../lib/k
 import { liesGabe, normal, suchwoerter } from '../../lib/medikament.js';
 import { liesAllergien, liesSampler, samplerstand } from '../../lib/sampler.js';
 import { GABEN, beendeteGabe, beiEntlassung, geaenderteGabe, neueGabe } from '../../lib/gaben.js';
+import { anruftext, anzeige, einsatzZu, findeAnruf, fuerLage, melde, meldetext, rufnummer } from '../../lib/telefon.js';
 import { liesZeitpunkt } from '../../lib/zeit.js';
 import ARZNEIMITTEL from './arzneimittel.json' with { type: 'json' };
 import START from './stammdaten.json' with { type: 'json' };
@@ -15,7 +16,7 @@ import START from './stammdaten.json' with { type: 'json' };
  */
 export function beispielserver(rolle, name) {
   const s = structuredClone(START);
-  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], sauerstoff: [], infusion: [], dateien: [], bilder: {}, zuordnungen: [], eigeneLogos: [], lager: [],
+  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], anrufe: [], telefone: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], sauerstoff: [], infusion: [], dateien: [], bilder: {}, zuordnungen: [], eigeneLogos: [], lager: [],
     personen: [{ uid: '04A1B2C3D4E5F6', name: 'Anna Muster', geburtsdatum: '2012-04-03T00:00:00.000Z', hof: 'Testhof Nord' }, { uid: '04112233445566', name: 'Beat Beispiel', geburtsdatum: '2004-11-20T00:00:00.000Z', hof: 'Testhof Süd' }] });
   for (const [n, typ] of [['Sani 1', 1], ['Sani 2', 1], ['Security 1', 2], ['Security 2', 2], ['Feuerwehr 1', 3]]) s.einheiten.push({ id: s.einheiten.length + 1, name: n, typ_id: typ, status_id: s.einstellung.status_abschluss, einsatz_id: null });
   let vor = 0; // Minuten in der Vergangenheit, nur waehrend die Ausgangslage entsteht
@@ -32,6 +33,10 @@ export function beispielserver(rolle, name) {
     Object.assign(u, { einsatz_id: einsatz.id, status_id: s.einstellung.status_disposition });
     journal(einsatz.id, `${u.name} disponiert`);
   };
+  const offeneAnrufe = (nummer, id) => s.anrufe.filter((a) => !a.einsatz_id && !a.erledigt && (a.id === id || (nummer && a.nummer === nummer)));
+  const anrufeZuordnen = (einsatzId, anrufe, automatisch) => { for (const a of anrufe) { Object.assign(a, { einsatz_id: einsatzId, automatisch });
+    journal(einsatzId, `${anruftext(a, new Date(jetzt()))}${automatisch ? ', gleiche Nummer, automatisch zugeordnet' : ' zugeordnet'}`); } };
+  const offenerAnruf = (id) => { const a = s.anrufe.find((x) => x.id === Number(id) && !x.einsatz_id && !x.erledigt); if (!a) throw new Fehler(409, 'Anruf ist schon erledigt oder zugeordnet'); return a; };
   const drin = (raum) => s.patienten.filter((p) => p.raum_id === raum.id).length;
   const frei = () => s.raumstatus.find((x) => x.kategorie === 'frei').id;
   const raumwechsel = (p, ziel) => {
@@ -78,6 +83,8 @@ export function beispielserver(rolle, name) {
     version: () => ({ version: 'beispiel' }),
     me: () => ({ name, rolle }),
     'ez/lage': () => ({ rolle, ...s, formular: s.felder.filter((f) => f.aktiv), notrufe: s.notrufe.filter((n) => !n.einsatz_id), weitereNotrufe: s.notrufe.filter((n) => n.zugeordnet),
+      ersteNotrufe: s.notrufe.filter((n) => n.einsatz_id && !n.zugeordnet && !von(s.einsaetze, n.einsatz_id).geschlossen).map(({ einsatz_id, telefon }) => ({ einsatz_id, telefon })),
+      anrufe: s.anrufe.filter((a) => a.einsatz_id || !a.erledigt).toReversed().map((a) => fuerLage(a, new Date(jetzt()))),
       einsaetze: s.einsaetze.toSorted((a, b) => Boolean(a.geschlossen) - Boolean(b.geschlossen) || (a.geschlossen ? 0 : a.prio - b.prio) || new Date(b.eroeffnet) - new Date(a.eroeffnet)),
       einheiten: s.einheiten.map((u) => { const t = von(s.typen, u.typ_id), { kategorie, farbe } = status(u); return { ...u, typ: t.name, icon: t.icon, kategorie, farbe }; })
         .sort((a, b) => a.typ.localeCompare(b.typ) || a.name.localeCompare(b.name)) }),
@@ -105,19 +112,43 @@ export function beispielserver(rolle, name) {
 
   const tun = {
     'ez/einsatzNeu': (b) => {
-      const f = liesFormular(s.felder.filter((x) => x.aktiv), s.arten, b.felder), notruf = b.notrufId && von(s.notrufe, b.notrufId);
+      const f = liesFormular(s.felder.filter((x) => x.aktiv), s.arten, b.felder), anruf = b.anrufId && offenerAnruf(b.anrufId), notruf = b.notrufId && von(s.notrufe, b.notrufId);
       const e = neu(s.einsaetze, { stichwort: f.stichwort, art_id: Number(f.art) || null, prio: Number(f.prio), ort: f.ort, angaben: f.angaben, lat: notruf?.lat ?? null, lng: notruf?.lng ?? null, eroeffnet: jetzt(), geschlossen: null, abschlussart_id: null });
       journal(e.id, `Einsatz ${einsatzId(e.id)} eröffnet. ${f.text}`);
-      if (notruf) { notruf.einsatz_id = e.id; journal(e.id, `Notruf von ${notruf.name} übernommen (${notruf.fallnummer})`); }
+      if (notruf) { notruf.einsatz_id = e.id; journal(e.id, `Notruf von ${notruf.name} übernommen (${notruf.fallnummer})`); anrufeZuordnen(e.id, offeneAnrufe(rufnummer(notruf.telefon)), true); }
+      if (anruf) anrufeZuordnen(e.id, offeneAnrufe(anruf.nummer, anruf.id), false);
       for (const id of b.einheiten ?? []) disponiere(e, id);
       return { id: e.id };
     },
     'ez/notrufZuordnen': (b) => { const n = von(s.notrufe, b.notrufId);
       if (n.einsatz_id) throw new Fehler(409, 'Notruf ist schon zugeordnet');
-      Object.assign(n, { einsatz_id: b.einsatzId, zugeordnet: jetzt() }); journal(b.einsatzId, `Weiterer Notruf von ${notruftext(n)}`); },
+      Object.assign(n, { einsatz_id: b.einsatzId, zugeordnet: jetzt() }); journal(b.einsatzId, `Weiterer Notruf von ${notruftext(n)}`); anrufeZuordnen(b.einsatzId, offeneAnrufe(rufnummer(n.telefon)), true); },
     'ez/notrufLoesen': (b) => { const n = von(s.notrufe, b.notrufId);
       if (!n.zugeordnet || n.einsatz_id !== b.einsatzId) throw new Fehler(409, 'Notruf ist diesem Einsatz nicht mehr zugeordnet');
-      Object.assign(n, { einsatz_id: null, zugeordnet: null }); journal(b.einsatzId, `Zuordnung rückgängig: Notruf von ${n.name} (${n.fallnummer}) gehört nicht zu diesem Einsatz`); },
+      Object.assign(n, { einsatz_id: null, zugeordnet: null }); journal(b.einsatzId, `Zuordnung rückgängig: Notruf von ${n.name} (${n.fallnummer}) gehört nicht zu diesem Einsatz`);
+      const nummer = rufnummer(n.telefon), hier = s.anrufe.filter((a) => a.einsatz_id === b.einsatzId && a.nummer === nummer);
+      if (!s.notrufe.some((x) => x.einsatz_id === b.einsatzId && rufnummer(x.telefon) === nummer) && hier.every((a) => a.automatisch)) for (const a of hier) Object.assign(a, { einsatz_id: null, automatisch: false, erledigt: null }); },
+    'ez/anrufZuordnen': (b) => { const a = offenerAnruf(b.anrufId); anrufeZuordnen(von(s.einsaetze, b.einsatzId).id, offeneAnrufe(a.nummer, a.id), false); },
+    'ez/anrufLoesen': (b) => { const a = von(s.anrufe, b.anrufId);
+      if (a.einsatz_id !== b.einsatzId) throw new Fehler(409, 'Anruf ist diesem Einsatz nicht mehr zugeordnet');
+      Object.assign(a, { einsatz_id: null, automatisch: false, getrennt: true, erledigt: null }); journal(b.einsatzId, `Zuordnung rückgängig: ${anruftext(a, new Date(jetzt()))} gehört nicht zu diesem Einsatz`); },
+    'ez/anrufErledigen': (b) => { const a = von(s.anrufe, b.anrufId);
+      if (a.erledigt) throw new Fehler(409, 'Anruf ist schon erledigt oder zugeordnet');
+      for (const x of a.einsatz_id ? [a] : offeneAnrufe(a.nummer, a.id)) { x.erledigt = jetzt(); journal(x.einsatz_id, `${anruftext(x, new Date(jetzt()))}: ${x.einsatz_id ? 'erledigt' : 'kein Einsatz'}`); } },
+    // Meldung eines Tischtelefons, in echt ein GET mit Schluessel
+    'v1/anrufe': ({ telefonId, ereignis, nummer, kennung = null }) => {
+      const t = von(s.telefone, telefonId), m = { telefon: t.id, name: t.name, ereignis, nummer: rufnummer(nummer), kennung }, zeit = new Date(jetzt()), alt = findeAnruf(s.anrufe.toReversed(), m, zeit);
+      if (!alt && ereignis !== 'klingelt') return;
+      const a = melde(alt, m, zeit);
+      if (alt) {
+        const text = meldetext(alt, a);
+        if (alt.einsatz_id && text) journal(alt.einsatz_id, text);
+        Object.assign(alt, a); return;
+      }
+      const x = neu(s.anrufe, { ...a, einsatz_id: null, automatisch: false, getrennt: false, erledigt: null });
+      const ziel = einsatzZu(x.nummer, s.notrufe, s.anrufe, s.einsaetze.filter((e) => !e.geschlossen).map((e) => e.id));
+      if (ziel) anrufeZuordnen(ziel, [x], true);
+    },
     'ez/disponieren': (b) => disponiere(von(s.einsaetze, b.einsatzId), b.einheitId),
     'ez/status': (b) => {
       const u = von(s.einheiten, b.einheitId), alt = status(u), einsatz = u.einsatz_id;
@@ -221,6 +252,7 @@ export function beispielserver(rolle, name) {
 
     'admin/einheitSpeichern': (b) => { speichere('einheiten', b, { name: b.name, typ_id: Number(b.typId), ...(!b.id && { status_id: s.einstellung.status_abschluss, einsatz_id: null }) }); },
     'admin/raumSpeichern': (b) => { speichere('raeume', b, { name: b.name, typ_id: Number(b.typId), plaetze: Number(b.plaetze), ...(!b.id && { status_id: frei() }) }); },
+    'admin/telefonSpeichern': (b) => { speichere('telefone', b, { name: b.name, ...(!b.id && { schluessel: 'Beispiel7SchluesselNurFilm', zuletzt: null }) }); },
     'admin/stichwortSpeichern': (b) => { speichere('stichwoerter', b, { name: b.name, art_id: Number(b.artId) || null, prio: Number(b.prio) || null }); },
     'admin/sichtungsstufeSpeichern': (b) => { speichere('sichtungsstufen', b, { name: b.name, farbe: b.farbe, wartezeit: Number(b.wartezeit), reevaluation: Number(b.reevaluation) || null, beschreibung: b.beschreibung }); },
     'admin/wartezeitWarnungSpeichern': (b) => { s.raumeinstellung.wartezeit_warnung = Number(b.prozent); },

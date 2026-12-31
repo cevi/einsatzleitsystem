@@ -15,7 +15,7 @@ async function call(pfad, { cookie, body, token } = {}) {
     headers: { ...(body && { 'content-type': 'application/json' }), ...(cookie && { cookie }), ...(token && { authorization: `Bearer ${token}` }) },
     body: body && JSON.stringify(body),
   });
-  return { status: res.status, data: await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] };
+  return { status: res.status, data: res.status === 204 ? {} : await res.json(), cookie: res.headers.get('set-cookie')?.split(';')[0] };
 }
 let n = 0;
 const ok = (wert, soll, was) => { assert.deepEqual(wert, soll, was); console.log(`ok ${++n} ${was}`); };
@@ -34,17 +34,23 @@ await speichere(ARZNEIMITTEL, { mindestens: 1 }); // dasselbe kleine Verzeichnis
 const cookies = {};
 for (const rolle of ['ez', 'nfz', 'admin']) cookies[rolle] = (await call('login', { body: { name: 'Test', rolle } })).cookie;
 const beispiel = beispielserver('ez', 'Test');
+// Die Filme melden Anrufe mit der Nummer des Telefons, in echt steht dessen Schluessel in der Adresse
+const melde = async ({ telefonId, ereignis, nummer = '', kennung = '' }) => { const t = (await call('admin/stammdaten', { cookie: cookies.admin })).data.telefone.find((x) => x.id === telefonId);
+  return call(`v1/anrufe/${ereignis}?${new URLSearchParams({ k: t.schluessel, n: nummer, c: kennung })}`); };
 const beide = async (pfad, body) => {
-  const res = await call(pfad, { cookie: cookies[pfad.split('/')[0]], body, token: pfad.startsWith('v1/') && 'dev-token' });
+  const res = pfad === 'v1/anrufe' ? await melde(body) : await call(pfad, { cookie: cookies[pfad.split('/')[0]], body, token: pfad.startsWith('v1/') && 'dev-token' });
   let hier; try { hier = beispiel.antworte(pfad, body && structuredClone(body)); } catch (e) { hier = { fehler: e.message }; }
   return [res.data, JSON.parse(JSON.stringify(hier))];
 };
 const vor = (min) => feldzeit(Date.now() - min * 60_000), PDF = `data:application/pdf;base64,${Buffer.from('%PDF-1.4').toString('base64')}`;
-const befehle = [...[...AUSGANGSLAGE, ...FILME.flatMap((t) => t.film.vorher ?? [])].filter(([was]) => was !== 'zeit'),
+// «anruf-app» baut dieselbe Lage nochmals auf wie Filme davor
+const befehle = [...[...AUSGANGSLAGE, ...FILME.filter((t) => t.id !== 'anruf-app').flatMap((t) => t.film.vorher ?? [])].filter(([was]) => was !== 'zeit'),
   ['v1/notrufe', { externalId: 'b1', fallnummer: 'F-1', name: 'Beat', telefon: '079', text: 'Hilfe', lat: 46.5, lng: 8.3, genauigkeit: 12 }],
   ['ez/einsatzNeu', { felder: { 1: 'Sturz', 2: '1', 3: 'Auftrag', 4: 'Kirche', 5: '1' }, einheiten: [1], notrufId: 1 }],
   ['v1/notrufe', { externalId: 'b2', fallnummer: 'F-2', name: 'Cora', telefon: '078', text: 'Auch gesehen', lat: 46.5, lng: 8.3, genauigkeit: 9 }],
   ['ez/notrufLoesen', { einsatzId: 3, notrufId: 1 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufLoesen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }],
+  ...[['klingelt', '079', 'b'], ['klingelt', '+41 79 111 11 11', 'c'], ['verbunden', '', 'c'], ['beendet', '', 'c'], ['klingelt', 'anonymous', 'd'], ['verpasst', '', 'd'], ['klingelt', '0792222222', 'e'], ['verbunden', '', 'aussen']].map(([ereignis, nummer, kennung]) => ['v1/anrufe', { telefonId: 1, ereignis, nummer, kennung }]),
+  ['ez/anrufErledigen', { anrufId: 1 }], ['ez/anrufErledigen', { anrufId: 1 }], ['ez/anrufZuordnen', { anrufId: 2, einsatzId: 3 }], ['ez/anrufZuordnen', { anrufId: 2, einsatzId: 3 }], ['ez/anrufLoesen', { anrufId: 2, einsatzId: 3 }], ['ez/anrufErledigen', { anrufId: 3 }], ['ez/einsatzNeu', { felder: { 1: 'Vom Telefon', 2: '1' }, anrufId: 4 }], ['v1/anrufe', { telefonId: 1, ereignis: 'klingelt', nummer: '0792222222', kennung: 'f' }],
   ['ez/einsatzNeu', { felder: { 1: 'Ohne Art' } }], ['ez/disponieren', { einsatzId: 2, einheitId: 1 }], ['ez/disponieren', { einsatzId: 2, einheitId: 3 }],
   ['ez/status', { einheitId: 3, statusId: 4 }], ['ez/status', { einheitId: 3, statusId: 1 }], ['ez/standort', { einsatzId: 2, lat: 46.501, lng: 8.299 }],
   ['ez/journal', { einsatzId: '', text: 'Allgemein' }], ['ez/patientAnmelden', { einsatzId: 3, einschaetzung: '' }], ['ez/abschliessen', { einsatzId: 2, abschlussartId: 2 }],
@@ -79,7 +85,7 @@ const vergleiche = async (pfad, body, teil = (x) => x) => {
   try { assert.deepEqual(film, echt); } catch (e) { abweichungen.push(`${pfad} ${body ? JSON.stringify(body) : ''}\n${e.message}`); }
 };
 for (const [pfad, body] of befehle) await vergleiche(pfad, body);
-await vergleiche('ez/lage', undefined, ({ notrufe, weitereNotrufe, einsaetze, einheiten, status, formular, arten, abschlussarten, stichwoerter }) => ({ notrufe, weitereNotrufe, einsaetze, einheiten, status, formular: formular.map((f) => f.name), arten, abschlussarten, stichwoerter }));
+await vergleiche('ez/lage', undefined, ({ notrufe, weitereNotrufe, ersteNotrufe, anrufe, einsaetze, einheiten, status, formular, arten, abschlussarten, stichwoerter }) => ({ notrufe, weitereNotrufe, ersteNotrufe, anrufe, einsaetze, einheiten, status, formular: formular.map((f) => f.name), arten, abschlussarten, stichwoerter }));
 await vergleiche('ez/journal?anzahl=100', undefined, ({ eintraege }) => eintraege.map((j) => [j.einsatz_id, j.text, j.automatisch]).slice(0, 20));
 await vergleiche('ez/wind', undefined, (w) => [w.grenzen, w.station, Object.keys(w).filter((k) => k !== 'id').sort()]);
 await vergleiche('nfz/uebersicht');

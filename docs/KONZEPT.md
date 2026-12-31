@@ -79,6 +79,19 @@ Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), B
 Ein Notruf lässt sich dem geöffneten, laufenden Einsatz zuordnen («Gehört zu E-0012 Sturz»). Er bleibt dort mit Telefon, Meldung und Standort sichtbar, das Journal hält Telefon und Meldung fest.
 Solange der Einsatz läuft, macht «Rückgängig» die Zuordnung ungeschehen: Der Notruf ist wieder offen und klingelt, auch an stumm geschalteten Arbeitsplätzen. Beide Schritte stehen im Journal. Der Notruf, mit dem ein Einsatz eröffnet wurde, lässt sich nicht lösen.
 
+## Anrufe auf die Notfallnummer
+Die Snom-Telefone der EZ melden, wenn es klingelt, jemand abnimmt oder auflegt ([Einrichtung](SNOM.md)). Ein Notruf in der App löst auch einen Anruf aus. Darum gehören App-Notruf und Anruf mit derselben Nummer zusammen.
+- **Laufender Einsatz mit dieser Nummer:** Der Anruf gehört von selbst dazu und steht im Journal. Die Nummer stammt aus einem App-Notruf oder einem früheren Anruf, nicht aus dem Feld «Telefon / Funk». Solange telefoniert wird, zeigt eine Karte den Einsatz.
+- **App-Notruf wartet noch:** Der Anruf erscheint beim Notruf und kommt mit ihm zum Einsatz.
+- **Sonst:** Eigene Karte mit «Einsatz eröffnen», «Gehört zu …» oder «Kein Einsatz». Sie bleibt, bis jemand entscheidet. Ein Einsatz entsteht nie ohne Zutun, sonst ergäbe jeder Irrläufer einen.
+- **Kommt der App-Notruf nach dem Anruf,** schlägt die Karte des Notrufs den Einsatz vor. Zuordnen muss ihn die EZ: Er kann Neues enthalten.
+- **Mehrdeutig:** Laufen zwei Einsätze mit derselben Nummer, entscheidet die EZ. «Gehört nicht dazu» löst einen Anruf wieder, denn dieselbe Person kann etwas anderes melden.
+- **Verpasst:** Ein verpasster Anruf bleibt stehen, auch wenn er zu einem Einsatz gehört, bis er erledigt ist oder die Person nochmals anruft.
+- **Kein eigener Alarmton,** das Telefon klingelt schon. Fällt das ELS aus, muss das Telefon weiter funktionieren.
+- **Warteschlaufe:** Klingeln mehrere Telefone gleichzeitig, ist es ein Anruf. Das gilt auch, wenn niemand abnimmt und es innert 30 Sekunden erneut klingelt. Das Journal nennt die Runden nicht einzeln. Zwischen zwei Runden steht der Anruf kurz als «verpasst» da.
+- **Nochmals angerufen:** Wer unbeantwortet auflegt und innert 30 Sekunden wieder anruft, zählt darum als derselbe Anruf. Nach einem geführten Gespräch oder nach «Kein Einsatz» ist es immer ein neuer.
+- **Grenze:** Bei unterdrückter Nummer ist keine Zuordnung zu einem Einsatz möglich. Zwei Telefone gelten dann nur als ein Anruf, wenn sie innert 5 Sekunden zu klingeln beginnen. Rufen zwei Personen mit unterdrückter Nummer kurz nacheinander an, ohne dass jemand abnimmt, sind sie nicht zu unterscheiden.
+
 ## Alarmton
 Neue Notrufe klingeln in der EZ sofort und danach alle 9 Sekunden, bis sie zugeordnet oder an diesem Arbeitsplatz stumm geschaltet sind. Der Klang stammt aus conveniat-webpage.
 Browser geben Ton erst nach einem Klick frei. Solange er blockiert ist, steht oben ein Hinweis. Das Fenster der EZ muss offen bleiben.
@@ -141,7 +154,7 @@ Login per OAuth (mit PKCE) gegen `/oauth/authorize` und `/oauth/token`, danach l
 `group_id` und `role_name` werden mit `einsatz.rollenzuordnung` verglichen; die Gruppen in `CEVIDB_GROUP_ADMIN` erhalten immer die Administration, damit sich eine neue Instanz einrichten lässt. Wer mehrere Rollen hat, wählt beim Anmelden eine und kann später wechseln.
 
 **Bereiche der Administration:** Eine Zuordnung zur Administration nennt, welche Bereiche sie umfasst: Einsatzmittel, Einsatzführung, Notfallzentrum oder System. Mehrere Zuordnungen einer Person zählen zusammen.
-- «System» ist Vollzugriff und schliesst die anderen ein. Dort werden Rollen vergeben, wer das darf, könnte sich den Rest ohnehin selbst geben. Auch Testdaten, Logos, Zeitraum und das Löschen gehören dazu.
+- «System» ist Vollzugriff und schliesst die anderen ein. Dort werden Rollen vergeben, wer das darf, könnte sich den Rest ohnehin selbst geben. Auch Telefone, Testdaten, Logos, Zeitraum und das Löschen gehören dazu.
 - Der Server prüft jede Aktion und liefert nur die Daten der eigenen Bereiche. Die Zuordnung der Aktionen steht in `lib/admin.js` (`BEREICH`), was dort fehlt, verlangt Vollzugriff. In der Datenbank teilen sich alle Bereiche den Benutzer `els_admin`.
 - Die Bereiche stehen in der Anmeldung und gelten bis zum Abmelden, höchstens 12 Stunden. Die Gruppen in `CEVIDB_GROUP_ADMIN` haben immer Vollzugriff.
 

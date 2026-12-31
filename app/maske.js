@@ -1,11 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { auswahl } from '../lib/konstanten.js';
+import { anzeige } from '../lib/telefon.js';
 import { api, felder } from './daten.js';
 import { Icon } from './lucide.js';
 
 /** Neuer Einsatz: Felder aus dem Admin-Bereich, Einheiten direkt disponierbar. */
-export function Einsatzmaske({ d, notruf, onFertig, onZu }) {
+export function Einsatzmaske({ d, notruf, anruf, onFertig, onZu }) {
   const dialog = useRef(null);
   const [gewaehlt, setGewaehlt] = useState([]);
   const [fehler, setFehler] = useState('');
@@ -29,7 +30,7 @@ export function Einsatzmaske({ d, notruf, onFertig, onZu }) {
     }
   };
 
-  const vorgabe = { prio: '2', auftrag: notruf?.text, melder: notruf?.name, kontakt: notruf?.telefon };
+  const vorgabe = { prio: '2', auftrag: notruf?.text, melder: notruf?.name, kontakt: notruf?.telefon ?? (anruf?.nummer ? anzeige(anruf.nummer) : undefined) };
   const abbrechen = (ev) => {
     ev.preventDefault();
     const erfasst = [...dialog.current.querySelectorAll('input:not([type=checkbox]), textarea')].some((e) => e.value !== e.defaultValue);
@@ -39,14 +40,14 @@ export function Einsatzmaske({ d, notruf, onFertig, onZu }) {
     const werte = felder(ev);
     if (sendet) return;
     setSendet(true); setFehler('');
-    try { onFertig((await api('ez/einsatzNeu', { felder: werte, einheiten: gewaehlt, notrufId: notruf?.id })).id); }
+    try { onFertig((await api('ez/einsatzNeu', { felder: werte, einheiten: gewaehlt, notrufId: notruf?.id, anrufId: anruf?.id })).id); }
     catch (e) { setFehler(e.message); setSendet(false); }
   };
   const status = (u) => d.status.find((s) => s.id === u.status_id);
   const bereit = (u) => u.kategorie === 'bereit';
   return <dialog ref={dialog} className="maske" aria-labelledby="maske-titel" onCancel={abbrechen}>
     <form onSubmit={erstellen} onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) e.currentTarget.requestSubmit(); }}>
-      <div className="maskenkopf"><h2 id="maske-titel">Neuer Einsatz{notruf && ` aus Notruf von ${notruf.name}`}</h2>
+      <div className="maskenkopf"><h2 id="maske-titel">Neuer Einsatz{notruf && ` aus Notruf von ${notruf.name}`}{anruf && ` aus Anruf: ${anzeige(anruf.nummer)}`}</h2>
         <time suppressHydrationWarning>{jetzt.toLocaleString('de-CH', { timeZone: 'Europe/Zurich', dateStyle: 'medium', timeStyle: 'short' })}</time></div>
       {fehler && <div className="fehler" role="alert">{fehler}</div>}
       <div className="maskeninhalt">

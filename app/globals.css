@@ -147,7 +147,10 @@ main.nfz, main.behandlung { grid-template-columns: 320px minmax(0, 1fr); }
 .wallboard:fullscreen header, :fullscreen .wallboard header button { display: none; }
 @media (max-width: 900px) { .haupt-teil { grid-template-columns: 1fr; } .wallboard .uhr { grid-column: span 2; } }
 .testdaten { display: flex; gap: 8px; align-items: center; border-radius: 0; } .testdaten .icon { flex: none; }
-.weitere-notrufe h3 { font-size: 14px; margin: 12px 0 6px; } .notruf .zeile button { text-align: left; }
+.anruf { border-left-color: var(--akzent); } .anruf.an-klingelt { outline: 2px solid var(--akzent); } .anruf .zeile button { text-align: left; } .anrufzeile { margin: 4px 0; } .anrufzeile button { margin-left: 6px; }
+.anrufstand { font-weight: 600; } .anrufstand.an-klingelt, .anrufstand.an-verbunden { color: var(--akzent); } .anrufstand.an-verpasst { color: #d22; } .anrufstand.an-beendet { font-weight: 400; }
+.telefon { margin-bottom: 14px; } .telefon label { display: block; margin: 8px 0; } .telefon label span { display: block; } .telefon label input { width: 100%; font-family: monospace; font-size: 12px; } .telefon p { margin: 4px 0; }
+.einsatzanrufe h3, .weitere-notrufe h3 { font-size: 14px; margin: 12px 0 6px; } .notruf .zeile button { text-align: left; }
 /* Tagesrapport */
 main.blatt { display: block; max-width: 1200px; margin: 0 auto; } .titel { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .titel h2 { font-size: 22px; text-transform: none; color: var(--text); } .titel p { margin: 0; color: var(--leise); }
 .paar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; } .paar.drei { grid-template-columns: repeat(3, 1fr); } .paar section { margin: 0; } .liste { margin-top: 12px; overflow-x: auto; }

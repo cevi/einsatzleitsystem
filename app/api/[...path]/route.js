@@ -100,6 +100,13 @@ async function handle(req, ctx) {
       return Response.json(await einsatz.notrufEmpfangen(body));
     }
 
+    // Tischtelefone koennen nur GET und keine eigenen Kopfzeilen, darum steht ihr Schluessel in der Adresse. Er erlaubt nichts anderes.
+    if (bereich === 'v1' && name === 'anrufe' && !post) {
+      const p = req.nextUrl.searchParams;
+      await einsatz.anrufMelden(p.get('k') ?? '', id, p.get('n'), p.get('c'));
+      return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });
+    }
+
     if (bereich === 'ez') {
       if (!post && name === 'lage') return Response.json(await einsatz.lage(verlange(req, 'ez', 'leitung').rolle));
       if (!post && name === 'journal') return Response.json(await einsatz.journalSeite(verlange(req, 'ez', 'leitung').rolle, req.nextUrl.searchParams));

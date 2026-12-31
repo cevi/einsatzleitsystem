@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { ADMINBEREICHE, PRIOS, ROLLEN, STANDARDFELDER } from '../lib/konstanten.js';
+import { EREIGNISSE, meldeadresse } from '../lib/telefon.js';
 import { Link } from './adresse.js';
 import { Bereichswahl } from './bereiche.js';
-import { felder, useDaten } from './daten.js';
+import { felder, uhr, useDaten } from './daten.js';
 import { Icon } from './lucide.js';
 import { Sortierbar } from './sortierbar.js';
 import { Stufenliste } from './wind.js';
@@ -36,6 +37,7 @@ const MENUE = [
     ['veranstaltung', 'Veranstaltung', 'calendar-days', Veranstaltung],
     ['testdaten', 'Testdaten', 'flask-conical', Testdaten],
     ['rollen', 'Rollen und Cevi.DB', 'key-round', Rollen],
+    ['telefone', 'Telefone', 'phone', Telefone],
     ['darstellung', 'Logos', 'image', Darstellung],
     ['loeschen', 'Daten löschen', 'trash-2', Loeschen]]],
 ];
@@ -214,6 +216,23 @@ function Abschlussarten({ d, tue }) {
     </Sortierbar>
     <Zeile tue={tue} ziel="abschluss">{zeilen({ aktiv: true })}</Zeile>
     {AUSBLENDEN}
+  </>;
+}
+
+const MELDUNG = { klingelt: 'Eingehender Anruf', verbunden: 'Verbunden', beendet: 'Getrennt', verpasst: 'Verpasster Anruf' };
+function Telefone({ d, tue }) {
+  return <>
+    <p>Tischtelefone der Notfallnummer. Sie melden der Einsatzzentrale, wer anruft. Dazu die vier Adressen in den «Action URL»-Einstellungen des Snom-Telefons eintragen.</p>
+    {d.telefone.map(({ zuletzt, schluessel, ...t }) => <div key={t.id} className="telefon">
+      <Zeile key={stand(t)} tue={tue} ziel="telefon" eintrag={t}><Icon name="phone" /><input name="name" defaultValue={t.name} aria-label="Name" required /></Zeile>
+      <p><small>{zuletzt ? `Letzte Meldung: ${uhr(zuletzt)}` : 'Noch keine Meldung erhalten'}</small></p>
+      <details><summary>Adressen für dieses Telefon</summary>
+        {Object.entries(EREIGNISSE).map(([ereignis, feld]) => <label key={ereignis}><span>{MELDUNG[ereignis]} <code>{feld}</code></span>
+          <input readOnly value={meldeadresse(location.origin, ereignis, schluessel)} onFocus={(ev) => ev.target.select()} /></label>)}
+        <p><small>Der Schlüssel in der Adresse erlaubt nur, Anrufe zu melden. Ist er in falsche Hände geraten, einen neuen erzeugen und alle vier Adressen neu eintragen.</small></p>
+        <button type="button" onClick={() => confirm(`Neuer Schlüssel für «${t.name}»? Das Telefon meldet nichts mehr, bis die neuen Adressen eingetragen sind.`) && tue('telefonSchluessel', { id: t.id }, 'Neuer Schlüssel erzeugt. Jetzt die Adressen im Telefon ersetzen.')}>Neuer Schlüssel …</button>
+      </details></div>)}
+    <Zeile tue={tue} ziel="telefon"><Icon name="plus" /><input name="name" placeholder="Neues Telefon, z.B. Platz 1" aria-label="Name" required /></Zeile>
   </>;
 }
 
