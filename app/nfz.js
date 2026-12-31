@@ -18,7 +18,8 @@ export default function NFZ({ seite, fallId }) {
   const oeffnen = (id) => gehe(id ? `/behandlung/${id}` : '/behandlung');
 
   const da = anwesend(d), wartend = wartende(d);
-  const plaetze = summe(d.raeume.map((r) => r.plaetze)), frei = summe(d.raeume.map((r) => freiePlaetze(d, r)));
+  const zaehlen = d.raeume.filter((r) => r.zaehlt), ohne = [...new Set(d.raeume.filter((r) => !r.zaehlt).map((r) => r.typ))];
+  const plaetze = summe(zaehlen.map((r) => r.plaetze)), frei = summe(zaehlen.map((r) => freiePlaetze(d, r)));
   const auslastung = plaetze ? ((plaetze - frei) * 100) / plaetze : 0;
   const ampel = !plaetze ? '' : !frei || auslastung >= d.auslastung.rot ? 'rot' : auslastung >= d.auslastung.gelb ? 'gelb' : 'gruen';
   return <>
@@ -31,7 +32,7 @@ export default function NFZ({ seite, fallId }) {
         <span title="Von der EZ angemeldet, noch nicht eingetroffen"><Icon name="ambulance" /> <b>{d.angemeldet.length}</b> unterwegs</span>
         <span><Icon name="armchair" /> <b>{wartend.length}</b> wartend</span>
         <span><Icon name="stethoscope" /> <b>{da.length - wartend.length}</b> in Behandlung</span>
-        <span className={`auslastung ${ampel}`}><b>{frei}</b> von {plaetze} Plätzen frei{plaetze > 0 && ` · ${Math.floor(auslastung)} % ausgelastet`}</span></div>
+        <span className={`auslastung ${ampel}`} title={ohne.length ? `Ohne ${ohne.join(', ')}` : undefined}><b>{frei}</b> von {plaetze} Plätzen frei{plaetze > 0 && ` · ${Math.floor(auslastung)} % ausgelastet`}</span></div>
     </div>
     {meldung && <div className="fehler" role="alert">{meldung}</div>}
     {seite === 'lagerapotheke' ? <Lagerapotheke /> : seite === 'behandlung' ? <Behandlung d={d} tue={tue} oeffnen={oeffnen} fallId={fallId} anmeldung={anmeldung} setAnmeldung={setAnmeldung} />

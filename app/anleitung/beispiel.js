@@ -99,7 +99,7 @@ export function beispielserver(rolle, name) {
     },
     'nfz/uebersicht': () => ({ jetzt: jetzt(), angemeldet: s.anmeldungen.filter((a) => !a.erledigt), patienten: s.patienten.map(fall), raumstatus: s.raumstatus, entlassungsgruende: s.entlassungsgruende,
       vitalfelder: s.vitalfelder.filter((v) => v.aktiv), auslastung: { gelb: s.raumeinstellung.auslastung_gelb, rot: s.raumeinstellung.auslastung_rot }, sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung,
-      raeume: s.raeume.map((r) => { const t = von(s.raumtypen, r.typ_id), x = von(s.raumstatus, r.status_id); return { ...r, typ: t.name, icon: t.icon, status: x.name, farbe: x.farbe, kategorie: x.kategorie }; }) }),
+      raeume: s.raeume.map((r) => { const t = von(s.raumtypen, r.typ_id), x = von(s.raumstatus, r.status_id); return { ...r, typ: t.name, icon: t.icon, zaehlt: t.zaehlt, status: x.name, farbe: x.farbe, kategorie: x.kategorie }; }) }),
     'nfz/lagerapotheke': () => ({ lager: lagerliste(), verzeichnis: { stand: ARZNEIMITTEL.stand, geprueft: jetzt(), fehler: null, anzahl: ARZNEIMITTEL.liste.length } }),
     'nfz/arzneimittel': (p) => {
       const woerter = suchwoerter(p.get('suche')), passt = (text) => woerter.every((w) => text.includes(w));

@@ -936,6 +936,19 @@ await waehleStation('ULR'); await station(); await stationen(wetterquelle); weht
 ok([mitNeu.sort(), (await waehlbar()).map((s) => s.kuerzel).sort(), weht.verlauf.map((w) => w.boe), weht.prognose, ulrichen.prognose.length, await sicher(prognose({ punkt: null }, wetterquelle))], [['DAV', 'NEU', 'ULR'], ['NEU', 'ULR'], ulrichen.verlauf.map((w) => w.boe), [], 12, 'Fehler: Für diese Station gibt es keine Prognose'], 'Die gewählte Station bleibt in der Liste, frühere Messwerte bleiben erhalten');
 await waehleStation('NEU'); meteoschweiz.close(); // «Saemtliche Daten loeschen» setzt sie zurueck
 
+{ // Raumtyp, der nicht zur Auslastung zaehlt
+  const zahlen = async () => { const { plaetze, frei, behandlung } = (await stat()).notfallzentrum; return [plaetze, frei, behandlung]; };
+  const isolation = async (felder) => [await verwalte('raumtypSpeichern', { id: (await stamm()).raumtypen.find((t) => t.name === 'Isolation')?.id, name: 'Isolation', icon: 'virus', ...felder }), (await stamm()).raumtypen.find((t) => t.name === 'Isolation').zaehlt];
+  const [p, f, b] = await zahlen();
+  ok(await isolation({}), [200, false], 'Raumtyp ohne Häkchen zählt nicht zur Auslastung');
+  await verwalte('raumSpeichern', { name: 'Iso', typId: (await stamm()).raumtypen.find((t) => t.name === 'Isolation').id, plaetze: 30 });
+  const iso = (await saal()).raeume.find((r) => r.name === 'Iso');
+  ok([iso.zaehlt, await zahlen()], [false, [p, f, b]], 'Seine Plätze fehlen auf dem Wallboard');
+  const pid = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Iso-Patient' } })).data.id;
+  ok([await nfzTue('verlegen', { patientId: pid, raumId: iso.id }), await zahlen()], [200, [p, f, b + 1]], 'Patienten lassen sich zuordnen und zählen als in Behandlung');
+  ok([await isolation({ zaehlt: 'on' }), await zahlen()], [[200, true], [p + 30, f + 29, b + 1]], 'Mit Häkchen zählen die Plätze wieder');
+  await isolation({});
+}
 await verwalte('zuordnungSpeichern', gruppe);
 await verwalte('statusSpeichern', { nummer: 9, name: 'Eigener Status', farbe: '#123456', kategorie: 'bereit' });
 await verwalte('entlassungsgrundSpeichern', { name: 'Eigener Grund', icon: 'heart', aktiv: 'on' });

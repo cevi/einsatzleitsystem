@@ -252,10 +252,12 @@ function Raeume({ d, tue }) {
 }
 
 function Raumtypen({ d, tue }) {
+  const zaehlt = (an) => <label><input type="checkbox" name="zaehlt" defaultChecked={an} /> Zählt zur Auslastung</label>;
   return <>
+    <p>Ohne «Zählt zur Auslastung» fehlen die Plätze dieses Typs bei den freien Plätzen im Notfallzentrum und auf dem Wallboard, zum Beispiel bei der Isolation. Patienten lassen sich trotzdem zuordnen.</p>
     {d.raumtypen.map((t) => <Zeile key={stand(t)} tue={tue} ziel="raumtyp" eintrag={t}>
-      <input name="name" defaultValue={t.name} aria-label="Name" required /><IconWahl start={t.icon} /></Zeile>)}
-    <Zeile tue={tue} ziel="raumtyp"><input name="name" placeholder="Neuer Raumtyp" aria-label="Name" required /><IconWahl start="bed" /></Zeile>
+      <input name="name" defaultValue={t.name} aria-label="Name" required /><IconWahl start={t.icon} />{zaehlt(t.zaehlt)}</Zeile>)}
+    <Zeile tue={tue} ziel="raumtyp"><input name="name" placeholder="Neuer Raumtyp" aria-label="Name" required /><IconWahl start="bed" />{zaehlt(true)}</Zeile>
   </>;
 }
 
@@ -282,7 +284,7 @@ function Auslastung({ d, tue }) {
   const { auslastung_gelb: gelb, auslastung_rot: rot } = d.raumeinstellung;
   const feld = (name, wert, text) => <label>{text} <input name={name} type="number" min="1" max="100" defaultValue={wert} required /> %</label>;
   return <>
-    <p>Die Anzahl freier Plätze wechselt im Notfallzentrum die Farbe, je nachdem wie viele Plätze vergeben sind. Gesperrte Räume, zum Beispiel in Desinfizierung, zählen als vergeben.</p>
+    <p>Die Anzahl freier Plätze wechselt im Notfallzentrum die Farbe, je nachdem wie viele Plätze vergeben sind. Gesperrte Räume, zum Beispiel in Desinfizierung, zählen als vergeben. Welche Räume überhaupt zählen, steht bei den Raumtypen.</p>
     <form key={`${gelb}-${rot}`} className="stamm neu" onSubmit={(ev) => tue('auslastungSpeichern', felder(ev))}>
       {feld('gelb', gelb, 'Gelb ab')}{feld('rot', rot, 'Rot ab')}<button className="haupt">Speichern</button></form>
     <p><span className="auslastung gruen">Grün unter {gelb} %</span> <span className="auslastung gelb">Gelb ab {gelb} %</span> <span className="auslastung rot">Rot ab {rot} % und wenn kein Platz mehr frei ist</span></p>
