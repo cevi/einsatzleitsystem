@@ -1,8 +1,9 @@
 import { liesBand } from '../../lib/band.js';
 import { Fehler } from '../../lib/fehler.js';
 import { liesFormular } from '../../lib/formular.js';
-import { einsatzId, notruftext, uebergabetext } from '../../lib/konstanten.js';
+import { einsatzId, uebergabetext } from '../../lib/konstanten.js';
 import { liesGabe, normal, suchwoerter } from '../../lib/medikament.js';
+import { antworttext, ergaenze, liesNotruf, notruftext } from '../../lib/notruf.js';
 import { liesAllergien, liesSampler, samplerstand } from '../../lib/sampler.js';
 import { GABEN, beendeteGabe, beiEntlassung, geaenderteGabe, neueGabe } from '../../lib/gaben.js';
 import { liesZeitpunkt } from '../../lib/zeit.js';
@@ -15,7 +16,7 @@ import START from './stammdaten.json' with { type: 'json' };
  */
 export function beispielserver(rolle, name) {
   const s = structuredClone(START);
-  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], sauerstoff: [], infusion: [], dateien: [], bilder: {}, zuordnungen: [], eigeneLogos: [], lager: [],
+  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], sauerstoff: [], infusion: [], dateien: [], bilder: {}, zuordnungen: [], eigeneLogos: [], lager: [], verbindung: null,
     personen: [{ uid: '04A1B2C3D4E5F6', name: 'Anna Muster', geburtsdatum: '2012-04-03T00:00:00.000Z', hof: 'Testhof Nord' }, { uid: '04112233445566', name: 'Beat Beispiel', geburtsdatum: '2004-11-20T00:00:00.000Z', hof: 'Testhof Süd' }] });
   for (const [n, typ] of [['Sani 1', 1], ['Sani 2', 1], ['Security 1', 2], ['Security 2', 2], ['Feuerwehr 1', 3]]) s.einheiten.push({ id: s.einheiten.length + 1, name: n, typ_id: typ, status_id: s.einstellung.status_abschluss, einsatz_id: null });
   let vor = 0; // Minuten in der Vergangenheit, nur waehrend die Ausgangslage entsteht
@@ -101,7 +102,7 @@ export function beispielserver(rolle, name) {
       const f = liesFormular(s.felder.filter((x) => x.aktiv), s.arten, b.felder), notruf = b.notrufId && von(s.notrufe, b.notrufId);
       const e = neu(s.einsaetze, { stichwort: f.stichwort, art_id: Number(f.art) || null, prio: Number(f.prio), ort: f.ort, angaben: f.angaben, lat: notruf?.lat ?? null, lng: notruf?.lng ?? null, eroeffnet: jetzt(), geschlossen: null, abschlussart_id: null });
       journal(e.id, `Einsatz ${einsatzId(e.id)} eröffnet. ${f.text}`);
-      if (notruf) { notruf.einsatz_id = e.id; journal(e.id, `Notruf von ${notruf.name} übernommen (${notruf.fallnummer})`); }
+      if (notruf) { notruf.einsatz_id = e.id; journal(e.id, `Notruf von ${notruf.name} übernommen (${notruf.fallnummer ?? notruf.external_id})${antworttext(notruf)}`); }
       for (const id of b.einheiten ?? []) disponiere(e, id);
       return { id: e.id };
     },
@@ -110,7 +111,7 @@ export function beispielserver(rolle, name) {
       Object.assign(n, { einsatz_id: b.einsatzId, zugeordnet: jetzt() }); journal(b.einsatzId, `Weiterer Notruf von ${notruftext(n)}`); },
     'ez/notrufLoesen': (b) => { const n = von(s.notrufe, b.notrufId);
       if (!n.zugeordnet || n.einsatz_id !== b.einsatzId) throw new Fehler(409, 'Notruf ist diesem Einsatz nicht mehr zugeordnet');
-      Object.assign(n, { einsatz_id: null, zugeordnet: null }); journal(b.einsatzId, `Zuordnung rückgängig: Notruf von ${n.name} (${n.fallnummer}) gehört nicht zu diesem Einsatz`); },
+      Object.assign(n, { einsatz_id: null, zugeordnet: null }); journal(b.einsatzId, `Zuordnung rückgängig: Notruf von ${n.name} (${n.fallnummer ?? n.external_id}) gehört nicht zu diesem Einsatz`); },
     'ez/disponieren': (b) => disponiere(von(s.einsaetze, b.einsatzId), b.einheitId),
     'ez/status': (b) => {
       const u = von(s.einheiten, b.einheitId), alt = status(u), einsatz = u.einsatz_id;
@@ -130,7 +131,18 @@ export function beispielserver(rolle, name) {
       Object.assign(von(s.einsaetze, b.einsatzId), { geschlossen: jetzt(), abschlussart_id: Number(b.abschlussartId) });
       journal(b.einsatzId, `Einsatz abgeschlossen: ${von(s.abschlussarten, b.abschlussartId).name}`);
     },
-    'v1/notrufe': ({ externalId, genauigkeit, ...b }) => ({ id: neu(s.notrufe, { ...b, external_id: externalId, genauigkeit_m: genauigkeit, eingang: jetzt(), einsatz_id: null }).id }),
+    'v1/verbindung': () => { s.verbindung = { zuletzt: jetzt(), unterbrochen: false }; },
+    'v1/notrufe': (b) => {
+      const { n, ignoriert } = liesNotruf(b), alt = s.notrufe.find((x) => x.external_id === n.external_id);
+      if (!alt) return { id: neu(s.notrufe, { ...n, name: n.name ?? 'Name unbekannt', eingang: jetzt(), einsatz_id: null }).id, ignoriert };
+      const { n: zusammen, nachtrag } = ergaenze(alt, n), einsatz = alt.einsatz_id && von(s.einsaetze, alt.einsatz_id);
+      Object.assign(alt, zusammen);
+      if (einsatz && nachtrag) {
+        if (!alt.zugeordnet && einsatz.lat === null && !einsatz.geschlossen) Object.assign(einsatz, { lat: alt.lat, lng: alt.lng });
+        journal(einsatz.id, `Nachtrag zum Notruf von ${alt.name}: ${nachtrag}`).autor = 'conveniat';
+      }
+      return { id: alt.id, ignoriert };
+    },
 
     'nfz/patientNeu': (b) => {
       const { uid = null, fehler } = b.ohneBand ? {} : liesBand(b.uid);

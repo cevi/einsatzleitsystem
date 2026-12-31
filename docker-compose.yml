@@ -23,7 +23,7 @@ services:
       DATABASE_URL_NFZ: postgres://els_nfz:nfz_dev@db:5432/els
       DATABASE_URL_ADMIN: postgres://els_admin:stamm_dev@db:5432/els
       SESSION_SECRET: nur-lokal
-      NOTRUF_API_TOKEN: dev-token
+      NOTRUF_API_TOKEN: ${NOTRUF_API_TOKEN:-dev-token}
       ALLOW_DEV_LOGIN: "1"
     depends_on: { db: { condition: service_healthy }, migration: { condition: service_completed_successfully } }
 # Behaelt Stammdaten und Einsaetze auch nach "docker compose down"; "down -v" loescht sie.

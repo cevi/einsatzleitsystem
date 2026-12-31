@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { auswahl } from '../lib/konstanten.js';
+import { antwortzeile } from '../lib/notruf.js';
 import { api, felder } from './daten.js';
 import { Icon } from './lucide.js';
 
@@ -29,7 +30,7 @@ export function Einsatzmaske({ d, notruf, onFertig, onZu }) {
     }
   };
 
-  const vorgabe = { prio: '2', auftrag: notruf?.text, melder: notruf?.name, kontakt: notruf?.telefon };
+  const vorgabe = { prio: '2', auftrag: notruf && [notruf.text, ...notruf.antworten.map(antwortzeile)].filter(Boolean).join('\n'), melder: notruf?.name, kontakt: notruf?.telefon };
   const abbrechen = (ev) => {
     ev.preventDefault();
     const erfasst = [...dialog.current.querySelectorAll('input:not([type=checkbox]), textarea')].some((e) => e.value !== e.defaultValue);

@@ -92,10 +92,13 @@ async function handle(req, ctx) {
     }
     if (bereich === 'logout' && post) return Response.json({}, { headers: { 'set-cookie': cookie(req, 'els', '', { sekunden: 0 }) } });
 
-    if (bereich === 'v1' && name === 'notrufe' && post) {
-      const token = process.env.NOTRUF_API_TOKEN ?? (process.env.NODE_ENV === 'production' ? '' : 'dev-token');
-      if (!token || !same(req.headers.get('authorization') ?? '', `Bearer ${token}`)) throw new Fehler(401, 'Token ungültig');
-      return Response.json(await einsatz.notrufEmpfangen(body));
+    if (bereich === 'v1' && post) {
+      const token = process.env.NOTRUF_API_TOKEN || (devLogin() ? 'dev-token' : '');
+      // Im echten Betrieb kein kurzes oder bekanntes Token. 503 statt 401: conveniat versucht es weiter, bis es eingerichtet ist
+      if (!devLogin() && token.length < 32) throw new Fehler(503, 'NOTRUF_API_TOKEN fehlt oder ist kürzer als 32 Zeichen');
+      if (!same(req.headers.get('authorization') ?? '', `Bearer ${token}`)) throw new Fehler(401, 'Token ungültig');
+      if (name === 'notrufe') return Response.json(await einsatz.notrufEmpfangen(body));
+      if (name === 'verbindung') return Response.json(await einsatz.lebenszeichen());
     }
 
     if (bereich === 'ez') {

@@ -76,8 +76,9 @@ Aufbau nach dem Vorbild von THOT: Wartezimmer (nach Sichtung, dann Wartezeit), B
 - **Grenze:** Ohne Armband findet man frühere Fälle nur über die Suche unter «Behandlung», «Entlassen».
 
 ## Mehrere Notrufe zum selben Ereignis
-Ein Notruf lässt sich dem geöffneten, laufenden Einsatz zuordnen («Gehört zu E-0012 Sturz»). Er bleibt dort mit Telefon, Meldung und Standort sichtbar, das Journal hält Telefon und Meldung fest.
+Ein Notruf lässt sich dem geöffneten, laufenden Einsatz zuordnen («Gehört zu E-0012 Sturz»). Er bleibt dort mit Telefon, Antworten und Standort sichtbar, das Journal hält Telefon und Antworten fest.
 Solange der Einsatz läuft, macht «Rückgängig» die Zuordnung ungeschehen: Der Notruf ist wieder offen und klingelt, auch an stumm geschalteten Arbeitsplätzen. Beide Schritte stehen im Journal. Der Notruf, mit dem ein Einsatz eröffnet wurde, lässt sich nicht lösen.
+Meldet conveniat zu einem zugeordneten Notruf noch etwas, steht es als Nachtrag im Journal und beim Notruf. Den Einsatz auf der Karte setzt nur der Notruf, mit dem er eröffnet wurde: Ein Irrtum lässt sich so ohne Rest rückgängig machen.
 
 ## Alarmton
 Neue Notrufe klingeln in der EZ sofort und danach alle 9 Sekunden, bis sie zugeordnet oder an diesem Arbeitsplatz stumm geschaltet sind. Der Klang stammt aus conveniat-webpage.
@@ -127,8 +128,12 @@ Die OAuth-Applikation «Einsatzleitsystem conveniat27» steht auf der Testinstan
 5. Mit der Entlassung samt Entlassungsgrund schliesst der Fall und der Raum wird abgegeben. Kommt die Person wieder, zeigt das Armband ihre früheren Fälle zur Auswahl.
 
 ## Schnittstellen zu conveniat-webpage (dort noch zu bauen)
-1. **Notrufe senden:** POST /api/v1/notrufe mit Token, nach dem Speichern des Alarms und nach Nachlieferung des Standorts, mit Wiederholung bei Ausfall.
-   Die Standortgenauigkeit muss conveniat zusätzlich erfassen.
+1. **Notrufe senden:** Der Empfang ist gebaut, der Versand in conveniat fehlt noch. Beschrieb für das conveniat-Team: [NOTRUF-WEBHOOK.md](NOTRUF-WEBHOOK.md).
+   - conveniat sendet immer den ganzen Stand mit derselben Kennung und wiederholt bis zur Bestätigung. Reihenfolge und Doppeltes spielen darum keine Rolle.
+   - Ein Notruf scheitert nie an einer unbrauchbaren Nebenangabe: Sie fällt weg und steht in der Antwort unter `ignoriert`.
+   - Die EZ eröffnet den Einsatz weiterhin selbst, denn mehrere Personen können dasselbe melden. Was danach noch kommt, steht als Nachtrag im Journal des Einsatzes.
+   - Angezeigt wird die Alarmzeit. Mehr als eine Minute Verzug ist gekennzeichnet.
+   - Bleibt das Lebenszeichen 5 Minuten aus, warnt die EZ-Ansicht. Die Überwachung beginnt mit dem ersten Lebenszeichen.
 2. **Rückmeldung:** "übernommen" und "abgeschlossen" in den Alarm-Chat (Richtung ELS → conveniat, noch offen auf beiden Seiten).
 3. **Personenliste:** Band-UID, Name, Ceviname, Geburtsdatum, Hof aus den Collections wristbands und bill-participants,
    regelmässig in die Tabelle medizin.person kopiert, inklusive Sperrungen. So funktioniert die Erkennung auch ohne Internet.

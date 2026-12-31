@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { PRIOS, einsatzId } from '../lib/konstanten.js';
+import { antwortzeile } from '../lib/notruf.js';
 import { nummer } from '../lib/adressen.js';
 import { gehe } from './adresse.js';
 import { felder, uhr, useDaten } from './daten.js';
@@ -63,9 +64,10 @@ export default function EZ({ nurLesen, nr }) {
         <section className={ton.klingelt && !nurLesen ? 'klingelt' : ''}><div className="einsatzkopf"><h2 className="klein">Neue Notrufe ({d.notrufe.length})</h2>
           {!nurLesen && (ton.klingelt ? <button onClick={ton.stummschalten}><Icon name="bell-off" /> Stumm</button>
             : <button title="Alarmton testen" aria-label="Alarmton testen" onClick={ton.testen}><Icon name="volume-2" /></button>)}</div>
+          {d.verbindung?.unterbrochen ? <p className="fehler unterbruch" role="alert"><b>Keine Verbindung zu conveniat</b> seit {uhr(d.verbindung.zuletzt)}. Notrufe aus der App kommen möglicherweise nicht an.</p>
+            : <p className="verbindung">{d.verbindung ? 'Mit conveniat verbunden' : 'Noch nie mit conveniat verbunden'}</p>}
           {d.notrufe.map((n) => <div key={n.id} className="karte notruf">
-            <b>{n.name}</b> · {uhr(n.eingang)}<br />{n.fallnummer} {n.telefon}<br />{n.text}
-            <Standort n={n} />
+            <Notruf n={n} />
             {!nurLesen && <div className="zeile"><button className="haupt" onClick={() => setMaske({ notruf: n })}>Einsatz eröffnen</button>
               {offen && <button onClick={() => tue('ez/notrufZuordnen', { notrufId: n.id, einsatzId: e.id })}>Gehört zu {einsatzId(e.id)} {e.stichwort}</button>}</div>}
           </div>)}
@@ -83,8 +85,7 @@ export default function EZ({ nurLesen, nr }) {
             {e.angaben.map((a, i) => <div key={i}><dt>{a.bezeichnung}</dt><dd>{a.wert}</dd></div>)}</dl>
           {weitere.length > 0 && <div className="weitere-notrufe"><h3>Weitere Notrufe zu diesem Einsatz ({weitere.length})</h3>
             {weitere.map((n) => <div key={n.id} className="karte notruf">
-              <b>{n.name}</b> · {uhr(n.eingang)} · {[n.fallnummer, n.telefon].filter(Boolean).join(' · ')}{n.text && <><br />{n.text}</>}
-              <Standort n={n} />
+              <Notruf n={n} />
               {offen && !nurLesen && <div className="zeile"><button title="Der Notruf kommt zurück in die Liste und klingelt wieder" onClick={() => tue('ez/notrufLoesen', { notrufId: n.id, einsatzId: e.id })}><Icon name="undo-2" /> Rückgängig</button></div>}
             </div>)}</div>}
           {offen && !nurLesen && <div className="zeile">
@@ -118,7 +119,13 @@ export default function EZ({ nurLesen, nr }) {
   </>);
 }
 
-const Standort = ({ n }) => n.lat != null && <div><a href={`https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lng}#map=18/${n.lat}/${n.lng}`} target="_blank" rel="noreferrer">Standort</a> {n.genauigkeit_m ? `±${Math.round(n.genauigkeit_m)} m` : '(Genauigkeit unbekannt)'}</div>;
+/** Alles, was conveniat zu einem Notruf gemeldet hat: in der Liste und beim Einsatz, dem er zugeordnet ist. */
+const Notruf = ({ n }) => <>
+  <b>{n.name}</b> · {uhr(n.ausgeloest ?? n.eingang)}{n.hof && <><br />{n.hof}</>}<br />{n.fallnummer} {n.telefon}{n.text && <><br />{n.text}</>}
+  {n.antworten.map((a, i) => <div key={i}>{antwortzeile(a)}</div>)}
+  {n.ausgeloest && new Date(n.eingang) - new Date(n.ausgeloest) > 60_000 && <div className="hinweis">Verspätet eingetroffen: {uhr(n.eingang)}</div>}
+  {n.lat != null && <div><a href={`https://www.openstreetmap.org/?mlat=${n.lat}&mlon=${n.lng}#map=18/${n.lat}/${n.lng}`} target="_blank" rel="noreferrer">Standort</a> {n.genauigkeit_m ? `±${Math.round(n.genauigkeit_m)} m` : '(Genauigkeit unbekannt)'}</div>}
+</>;
 
 /** Der gewaehlte Einsatz ist vorgeschlagen. Er bleibt waehlbar, auch wenn er inzwischen abgeschlossen wurde (Nachtrag). */
 function JournalEingabe({ d, start, laufend, tue }) {

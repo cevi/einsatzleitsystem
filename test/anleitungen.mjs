@@ -42,9 +42,12 @@ const beide = async (pfad, body) => {
 const vor = (min) => feldzeit(Date.now() - min * 60_000), PDF = `data:application/pdf;base64,${Buffer.from('%PDF-1.4').toString('base64')}`;
 const befehle = [...[...AUSGANGSLAGE, ...FILME.flatMap((t) => t.film.vorher ?? [])].filter(([was]) => was !== 'zeit'),
   ['v1/notrufe', { externalId: 'b1', fallnummer: 'F-1', name: 'Beat', telefon: '079', text: 'Hilfe', lat: 46.5, lng: 8.3, genauigkeit: 12 }],
-  ['ez/einsatzNeu', { felder: { 1: 'Sturz', 2: '1', 3: 'Auftrag', 4: 'Kirche', 5: '1' }, einheiten: [1], notrufId: 1 }],
-  ['v1/notrufe', { externalId: 'b2', fallnummer: 'F-2', name: 'Cora', telefon: '078', text: 'Auch gesehen', lat: 46.5, lng: 8.3, genauigkeit: 9 }],
-  ['ez/notrufLoesen', { einsatzId: 3, notrufId: 1 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufLoesen', { einsatzId: 3, notrufId: 3 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 3 }],
+  ['ez/einsatzNeu', { felder: { 1: 'Sturz', 2: '1', 3: 'Auftrag', 4: 'Kirche', 5: '1' }, einheiten: [1], notrufId: 2 }],
+  ['v1/notrufe', { externalId: 'b1', name: 'Beat', lat: 46.6, lng: 8.3, antworten: [{ frage: 'Wach?', antwort: 'Ja' }] }], ['v1/notrufe', { externalId: 'b1' }], ['v1/notrufe', { name: 'x' }],
+  ['v1/notrufe', { externalId: 'b2', telefon: 5, lat: 99, lng: 1, genauigkeit: -1, ausgeloest: 'gestern', antworten: [{ frage: 'Ort', antwort: 'Bach' }, 1] }], ['v1/notrufe', { externalId: 'b2', name: 'Carla', hof: 'Nord', ausgeloest: '2026-01-02T03:04:05+01:00' }],
+  ['v1/notrufe', { externalId: 'b3', name: 'Dora', antworten: [{ frage: 'Wo?', antwort: 'Zelt' }] }], ['ez/einsatzNeu', { felder: { 1: 'Suche', 2: '1' }, notrufId: 4 }], ['v1/notrufe', { externalId: 'b3', lat: 46.51, lng: 8.31, genauigkeit: 30.4 }],
+  ['v1/notrufe', { externalId: 'b4', fallnummer: 'F-2', name: 'Cora', telefon: '078', text: 'Auch gesehen', lat: 46.5, lng: 8.3, genauigkeit: 9 }],
+  ['ez/notrufLoesen', { einsatzId: 3, notrufId: 2 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 5 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 5 }], ['ez/notrufLoesen', { einsatzId: 3, notrufId: 5 }], ['ez/notrufZuordnen', { einsatzId: 3, notrufId: 5 }],
   ['ez/einsatzNeu', { felder: { 1: 'Ohne Art' } }], ['ez/disponieren', { einsatzId: 2, einheitId: 1 }], ['ez/disponieren', { einsatzId: 2, einheitId: 3 }],
   ['ez/status', { einheitId: 3, statusId: 4 }], ['ez/status', { einheitId: 3, statusId: 1 }], ['ez/standort', { einsatzId: 2, lat: 46.501, lng: 8.299 }],
   ['ez/journal', { einsatzId: '', text: 'Allgemein' }], ['ez/patientAnmelden', { einsatzId: 3, einschaetzung: '' }], ['ez/abschliessen', { einsatzId: 2, abschlussartId: 2 }],
@@ -79,7 +82,7 @@ const vergleiche = async (pfad, body, teil = (x) => x) => {
   try { assert.deepEqual(film, echt); } catch (e) { abweichungen.push(`${pfad} ${body ? JSON.stringify(body) : ''}\n${e.message}`); }
 };
 for (const [pfad, body] of befehle) await vergleiche(pfad, body);
-await vergleiche('ez/lage', undefined, ({ notrufe, weitereNotrufe, einsaetze, einheiten, status, formular, arten, abschlussarten, stichwoerter }) => ({ notrufe, weitereNotrufe, einsaetze, einheiten, status, formular: formular.map((f) => f.name), arten, abschlussarten, stichwoerter }));
+await vergleiche('ez/lage', undefined, ({ notrufe, weitereNotrufe, verbindung, einsaetze, einheiten, status, formular, arten, abschlussarten, stichwoerter }) => ({ notrufe, weitereNotrufe, verbindung, einsaetze, einheiten, status, formular: formular.map((f) => f.name), arten, abschlussarten, stichwoerter }));
 await vergleiche('ez/journal?anzahl=100', undefined, ({ eintraege }) => eintraege.map((j) => [j.einsatz_id, j.text, j.automatisch]).slice(0, 20));
 await vergleiche('nfz/uebersicht');
 await vergleiche('nfz/lagerapotheke');

@@ -232,3 +232,6 @@ main.zwei.apotheke { grid-template-columns: 380px minmax(0, 1fr); align-items: s
 .fotobogen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .fotobogen figure { margin: 0; break-inside: avoid; } .fotobogen img { max-width: 100%; max-height: 90mm; } .unterschriften { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; break-inside: avoid; } .unterschriften dl { margin: 0; display: grid; grid-template-columns: 1fr; gap: 8px; } .unterschriften div:last-child > .schreiblinie { height: 34px; }
 @media (max-width: 700px) { .personalien { grid-template-columns: 1fr; } }
 @media print { .uebergabe header, .uebergabe .angaben, .uebergabe > .fehler, .nur-bildschirm { display: none; } .uebergabe main.blatt { padding: 0; } .bogen > tbody > tr { break-inside: auto; } .bogen > thead td { padding: 0 0 4px; } .bogen section { padding: 7px 0; } .bogen .liste { overflow: visible; } .bogen h2 { break-after: avoid; } .personalien { grid-template-columns: repeat(3, 1fr); } }
+
+/* Verbindung zu conveniat */
+.verbindung { margin: 0 0 8px; font-size: 13px; color: var(--leise); } .unterbruch { border-radius: 6px; margin: 0 0 8px; }

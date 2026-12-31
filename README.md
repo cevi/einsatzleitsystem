@@ -202,9 +202,11 @@ dunkler Ansicht und, für Einsatzzentrale und Leitung, Wallboard und Tagesrappor
 | Route | Zweck |
 |---|---|
 | `POST /api/v1/notrufe` | Nimmt Notrufe entgegen, mit `NOTRUF_API_TOKEN` als Bearer-Token |
+| `POST /api/v1/verbindung` | Lebenszeichen von conveniat, jede Minute, mit demselben Token. Bleibt es 5 Minuten aus, warnt die Einsatzzentrale |
 | `GET /api/status` | Prüft die Verbindung zur Datenbank, dient als Healthcheck |
 
-Die Anbindung an [conveniat-webpage](https://github.com/cevi/conveniat-webpage) ist im
+[docs/NOTRUF-WEBHOOK.md](docs/NOTRUF-WEBHOOK.md) beschreibt für das conveniat-Team Format, Wiederholung und Einbau. Die ganze
+Anbindung an [conveniat-webpage](https://github.com/cevi/conveniat-webpage) ist im
 [Konzept](docs/KONZEPT.md#schnittstellen-zu-conveniat-webpage-dort-noch-zu-bauen) beschrieben.
 
 ## Tests
@@ -240,7 +242,7 @@ Lokal stehen alle nötigen Werte in `docker-compose.yml`. Auf dem Server:
 | `DATABASE_URL_EZ`, `DATABASE_URL_LEITUNG`, `DATABASE_URL_NFZ`, `DATABASE_URL_ADMIN` | Je ein Datenbankbenutzer pro Bereich |
 | `MIGRATION_DATABASE_URL` | Eigentümer der Datenbank, nur für den Start |
 | `SESSION_SECRET` | Signiert die Sitzungs-Cookies |
-| `NOTRUF_API_TOKEN` | Token für `POST /api/v1/notrufe` |
+| `NOTRUF_API_TOKEN` | Token für `POST /api/v1/…`, mindestens 32 Zeichen, sonst nimmt das System keine Notrufe an (503). Lokal gilt ohne Eintrag in `.env` `dev-token` |
 | `HITOBITO_BASE_URL`, `CEVI_DB_CLIENT_ID`, `CEVI_DB_CLIENT_SECRET` | OAuth-Applikation in der Cevi.DB |
 | `APP_URL` | Eigene Adresse, daraus folgt die Redirect-URI `<APP_URL>/api/auth/callback/cevi-db` |
 | `CEVIDB_GROUP_ADMIN` | Cevi.DB-Gruppen (mit Komma getrennt), die immer die Administration erhalten |
