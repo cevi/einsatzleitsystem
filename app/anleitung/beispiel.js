@@ -1,7 +1,7 @@
 import { liesBand } from '../../lib/band.js';
 import { Fehler } from '../../lib/fehler.js';
 import { liesFormular } from '../../lib/formular.js';
-import { einsatzId, notruftext, uebergabetext } from '../../lib/konstanten.js';
+import { ADMINBEREICHE, einsatzId, notruftext, uebergabetext } from '../../lib/konstanten.js';
 import { liesGabe, normal, suchwoerter } from '../../lib/medikament.js';
 import { liesAllergien, liesSampler, samplerstand } from '../../lib/sampler.js';
 import { GABEN, beendeteGabe, beiEntlassung, geaenderteGabe, neueGabe } from '../../lib/gaben.js';
@@ -100,7 +100,7 @@ export function beispielserver(rolle, name) {
       const verzeichnis = woerter.join('').length < 2 ? [] : ARZNEIMITTEL.liste.filter((a) => passt(a.suche) && !s.lager.some((l) => l.arzneimittel_id === a.id)).map(({ suche, ...a }) => a);
       return { lager, verzeichnis, total: verzeichnis.length };
     },
-    'admin/stammdaten': () => ({ ...s, heute: '2027-05-01', bestand: s.testdaten ? { einsaetze: 99, notrufe: 27, patienten: 433 } : { einsaetze: 0, notrufe: 0, patienten: 0 } }),
+    'admin/stammdaten': () => ({ ...s, bereiche: Object.keys(ADMINBEREICHE), heute: '2027-05-01', bestand: s.testdaten ? { einsaetze: 99, notrufe: 27, patienten: 433 } : { einsaetze: 0, notrufe: 0, patienten: 0 } }),
   };
 
   const tun = {
@@ -224,6 +224,8 @@ export function beispielserver(rolle, name) {
     'admin/stichwortSpeichern': (b) => { speichere('stichwoerter', b, { name: b.name, art_id: Number(b.artId) || null, prio: Number(b.prio) || null }); },
     'admin/sichtungsstufeSpeichern': (b) => { speichere('sichtungsstufen', b, { name: b.name, farbe: b.farbe, wartezeit: Number(b.wartezeit), reevaluation: Number(b.reevaluation) || null, beschreibung: b.beschreibung }); },
     'admin/wartezeitWarnungSpeichern': (b) => { s.raumeinstellung.wartezeit_warnung = Number(b.prozent); },
+    'admin/zuordnungSpeichern': (b) => { const bereiche = b.rolle !== 'admin' ? [] : b.system ? ['system'] : Object.keys(ADMINBEREICHE).filter((x) => b[x]);
+      speichere('zuordnungen', b, { rolle: b.rolle, gruppe_id: Number(b.gruppeId), gruppe_name: b.gruppeName, cevidb_rolle: b.cevidbRolle ?? '', bereiche }); },
     'admin/messstationSpeichern': (b) => { s.einstellung.messstation = b.kuerzel; },
     'admin/windSpeichern': (b) => { for (const n of [2, 3, 4, 5]) s.einstellung[`wind_ab${n}`] = Number(b[`ab${n}`]); },
     'admin/veranstaltungSpeichern': (b) => { Object.assign(s.einstellung, { beginn: b.beginn || null, ende: b.ende || null }); },

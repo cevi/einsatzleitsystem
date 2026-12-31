@@ -135,8 +135,11 @@ anfügbar, eine Korrektur ergibt einen neuen Eintrag.
 ### Anmeldung
 
 «Mit Cevi.DB anmelden» führt zur Cevi.DB und zurück. Die Rolle ergibt sich aus den Gruppen der Person: aus den Zuordnungen
-unter «Rollen» in der Administration, und für die Gruppen in `CEVIDB_GROUP_ADMIN` immer die Administration. Wer mehrere
+unter «Rollen» in der Administration, und für die Gruppen in `CEVIDB_GROUP_ADMIN` immer die ganze Administration. Wer mehrere
 Rollen hat, wählt eine und kann später wechseln; wer keine hat, kommt nicht hinein.
+
+Die Administration lässt sich pro Gruppe auf Bereiche beschränken: Einsatzmittel, Einsatzführung und Notfallzentrum. «System»
+ist Vollzugriff, denn dort werden die Rollen vergeben.
 
 Der Entwicklungs-Login mit frei wählbarem Namen und Rolle gilt ausserhalb von `NODE_ENV=production` oder mit
 `ALLOW_DEV_LOGIN=1`. **Auf einem erreichbaren Server darf er nie eingeschaltet sein.**

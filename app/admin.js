@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { PRIOS, ROLLEN, STANDARDFELDER } from '../lib/konstanten.js';
+import { ADMINBEREICHE, PRIOS, ROLLEN, STANDARDFELDER } from '../lib/konstanten.js';
 import { Link } from './adresse.js';
+import { Bereichswahl } from './bereiche.js';
 import { felder, useDaten } from './daten.js';
 import { Icon } from './lucide.js';
 import { Sortierbar } from './sortierbar.js';
@@ -11,19 +12,19 @@ const KATEGORIE = { bereit: 'Einsatzbereit (disponierbar)', im_einsatz: 'Im Eins
 const RAUMKATEGORIE = { frei: 'Frei (Patient zuordenbar)', belegt: 'Belegt (mit Patient)', gesperrt: 'Gesperrt' };
 const FELDTYP = { text: 'Textzeile', mehrzeilig: 'Mehrzeiliger Text', auswahl: 'Auswahlliste' };
 
-// Neue Konfigurationsseiten hier eintragen
+// Neue Konfigurationsseiten hier eintragen, ihre Aktionen in lib/admin.js unter BEREICH
 const MENUE = [
-  ['Einsatzmittel', [
+  ['einsatzmittel', [
     ['einheiten', 'Einheiten', 'truck', Einheiten],
     ['typen', 'Einheitstypen und Icons', 'shapes', Typen],
     ['status', 'Status', 'list-ordered', Status]]],
-  ['Einsatzführung', [
+  ['einsatzfuehrung', [
     ['einsatzmaske', 'Einsatzmaske', 'clipboard-list', Einsatzmaske],
     ['stichwoerter', 'Stichwörter', 'text-search', Stichwoerter],
     ['arten', 'Arten des Notfalls', 'siren', Arten],
     ['abschluss', 'Abschlussarten', 'circle-check-big', Abschlussarten],
     ['wind', 'Wind', 'wind', Wind]]],
-  ['Notfallzentrum', [
+  ['notfallzentrum', [
     ['raeume', 'Räume', 'door-open', Raeume],
     ['raumtypen', 'Raumtypen', 'shapes', Raumtypen],
     ['raumstatus', 'Raumstatus', 'list-ordered', Raumstatus],
@@ -31,14 +32,13 @@ const MENUE = [
     ['sichtung', 'Sichtung', 'clipboard-check', Sichtungsstufen],
     ['vitalwerte', 'Vitalwerte', 'activity', Vitalwerte],
     ['entlassungsgruende', 'Entlassungsgründe', 'log-out', Entlassungsgruende]]],
-  ['System', [
+  ['system', [
     ['veranstaltung', 'Veranstaltung', 'calendar-days', Veranstaltung],
     ['testdaten', 'Testdaten', 'flask-conical', Testdaten],
     ['rollen', 'Rollen und Cevi.DB', 'key-round', Rollen],
     ['darstellung', 'Logos', 'image', Darstellung],
     ['loeschen', 'Daten löschen', 'trash-2', Loeschen]]],
 ];
-const SEITEN = MENUE.flatMap(([, seiten]) => seiten);
 
 /** `wahl`: Seite aus der Adresse, z.B. /admin/raeume. */
 export default function Admin({ wahl }) {
@@ -52,13 +52,17 @@ export default function Admin({ wahl }) {
     if (r) setErfolg(text);
     return r;
   };
-  const [aktiv, titel, , Seite] = SEITEN.find(([id]) => id === wahl) ?? SEITEN[0];
+  // Der Server liefert nur die Daten der eigenen Bereiche und prueft jede Aktion
+  const menue = MENUE.filter(([bereich]) => d.bereiche.includes(bereich)), seiten = menue.flatMap(([, liste]) => liste);
+  const fremd = MENUE.find(([bereich, liste]) => !d.bereiche.includes(bereich) && liste.some(([id]) => id === wahl));
+  const [aktiv, titel, , Seite] = fremd ? [] : seiten.find(([id]) => id === wahl) ?? seiten[0];
   return <div className="verwaltung">
-    <nav aria-label="Administration">{MENUE.map(([gruppe, seiten]) => <div key={gruppe}><h2>{gruppe}</h2>
-      {seiten.map(([id, name, icon]) => <Link key={id} zu={`/admin/${id}`} aria-current={id === aktiv ? 'page' : undefined}><Icon name={icon} /> {name}</Link>)}</div>)}</nav>
+    <nav aria-label="Administration">{menue.map(([bereich, liste]) => <div key={bereich}><h2>{ADMINBEREICHE[bereich]}</h2>
+      {liste.map(([id, name, icon]) => <Link key={id} zu={`/admin/${id}`} aria-current={id === aktiv ? 'page' : undefined}><Icon name={icon} /> {name}</Link>)}</div>)}</nav>
     <div className="inhalt">
       {meldung ? <div className="fehler" role="alert">{meldung}</div> : erfolg && <div className="erfolg" role="status">{erfolg}</div>}
-      <section key={aktiv}><h2>{titel}</h2><Seite d={d} tue={tue} /></section>
+      {fremd ? <section><h2>Keine Berechtigung</h2><p>Diese Seite gehört zum Bereich «{ADMINBEREICHE[fremd[0]]}». Du hast Zugriff auf {d.bereiche.map((b) => `«${ADMINBEREICHE[b]}»`).join(', ')}. Mehr Rechte vergibt, wer Vollzugriff auf die Administration hat.</p></section>
+        : <section key={aktiv}><h2>{titel}</h2><Seite d={d} tue={tue} /></section>}
     </div>
   </div>;
 }
@@ -388,14 +392,15 @@ function Entlassungsgruende({ d, tue }) {
 
 function Rollen({ d, tue }) {
   return <>
-    <div className="hinweis">Eine Änderung gilt ab der nächsten Anmeldung. Wer bereits angemeldet ist, behält seine Rolle bis zum Abmelden, höchstens 12 Stunden.
-      Die Gruppen in <code>CEVIDB_GROUP_ADMIN</code> auf dem Server erhalten immer die Administration, auch ohne Eintrag hier.</div>
+    <div className="hinweis">Eine Änderung gilt ab der nächsten Anmeldung. Wer bereits angemeldet ist, behält Rolle und Bereiche bis zum Abmelden, höchstens 12 Stunden.
+      Die Gruppen in <code>CEVIDB_GROUP_ADMIN</code> auf dem Server erhalten immer die ganze Administration, auch ohne Eintrag hier.</div>
     <p>Wer in der Cevi.DB einer dieser Gruppen angehört, erhält die Rolle im Einsatzleitsystem. Die Gruppen-ID steht in der Adresse der Gruppe, zum Beispiel db.cevi.ch/groups/<b>1234</b>.
       Mit einer Cevi.DB-Rolle (z.B. «Mitglied») gilt die Zuordnung nur für Personen mit genau dieser Rolle in der Gruppe, sonst für alle.</p>
-    {Object.entries(ROLLEN).map(([rolle, name]) => <div key={rolle} className="block"><h3>{name}</h3>
+    {Object.entries(ROLLEN).map(([rolle, name]) => <div key={rolle} className={`block rolle-${rolle}`}><h3>{name}</h3>
+      {rolle === 'admin' && <p>Die Häkchen bestimmen, welche Bereiche der Administration die Gruppe sieht und ändern darf. «System» ist Vollzugriff, denn dort werden die Rollen vergeben und Daten gelöscht. Gehört jemand zu mehreren Gruppen, gelten alle Bereiche zusammen.</p>}
       {d.zuordnungen.filter((z) => z.rolle === rolle).map((z) => <Zeile key={stand(z)} tue={tue} ziel="zuordnung" eintrag={z} name={z.gruppe_name} zusatz={{ rolle }}>
-        <ZuordnungFelder z={z} /><a href={`https://db.cevi.ch/groups/${z.gruppe_id}`} target="_blank" rel="noreferrer">prüfen</a></Zeile>)}
-      <Zeile tue={tue} ziel="zuordnung" zusatz={{ rolle }}><ZuordnungFelder z={{}} /></Zeile>
+        <ZuordnungFelder z={z} /><a href={`https://db.cevi.ch/groups/${z.gruppe_id}`} target="_blank" rel="noreferrer">prüfen</a>{rolle === 'admin' && <Bereichswahl start={z.bereiche} />}</Zeile>)}
+      <Zeile tue={tue} ziel="zuordnung" zusatz={{ rolle }}><ZuordnungFelder z={{}} />{rolle === 'admin' && <Bereichswahl />}</Zeile>
     </div>)}
   </>;
 }

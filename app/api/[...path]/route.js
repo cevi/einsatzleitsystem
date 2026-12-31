@@ -4,7 +4,7 @@ import { cookie, createSession, devLogin, pruefen, readSession, same, signieren,
 import { tx } from '../../../lib/db.js';
 import * as einsatz from '../../../lib/einsatz.js';
 import { Fehler, pflicht } from '../../../lib/fehler.js';
-import { ROLLEN } from '../../../lib/konstanten.js';
+import { ADMINBEREICHE, ROLLEN, alleBereiche } from '../../../lib/konstanten.js';
 import * as medizin from '../../../lib/medizin.js';
 import * as oauth from '../../../lib/oauth.js';
 import { statistik } from '../../../lib/statistik.js';
@@ -89,7 +89,8 @@ async function handle(req, ctx) {
     if (bereich === 'login' && !name && post) {
       if (!devLogin()) throw new Fehler(404, 'Nicht verfügbar');
       if (!Object.hasOwn(ROLLEN, body.rolle)) throw new Fehler(400, 'Unbekannte Rolle');
-      return Response.json({}, { headers: { 'set-cookie': anmelden(req, { name: pflicht(body.name), rolle: body.rolle, rollen: Object.keys(ROLLEN) }) } });
+      const gewaehlt = Object.keys(ADMINBEREICHE).filter((b) => body[b]);
+      return Response.json({}, { headers: { 'set-cookie': anmelden(req, { name: pflicht(body.name), rolle: body.rolle, rollen: Object.keys(ROLLEN), bereiche: alleBereiche(gewaehlt.length ? gewaehlt : ['system']) }) } });
     }
     if (bereich === 'logout' && post) return Response.json({}, { headers: { 'set-cookie': cookie(req, 'els', '', { sekunden: 0 }) } });
 
@@ -122,7 +123,8 @@ async function handle(req, ctx) {
     }
     if (bereich === 'admin') {
       const s = verlange(req, 'admin');
-      if (!post && name === 'stammdaten') return Response.json(await admin.stammdaten());
+      if (!post && name === 'stammdaten') return Response.json(await admin.stammdaten(s.bereiche));
+      if (post && Object.hasOwn(admin.aktionen, name) && !s.bereiche.includes(admin.bereichVon(name))) throw new Fehler(403, 'Keine Berechtigung für diesen Bereich');
       if (post && Object.hasOwn(admin.aktionen, name)) return Response.json((await admin.aktionen[name](s.name, body)) ?? {});
     }
     throw new Fehler(404, 'Nicht gefunden');

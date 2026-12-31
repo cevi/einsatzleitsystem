@@ -177,6 +177,7 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; ver
 .fotoform img { max-width: 100%; max-height: 55vh; border-radius: 6px; } .fotowahl.gross .knopf, .scannen, .weiter { flex-basis: 100%; width: 100%; text-align: center; padding: 16px; font-size: 18px; font-weight: 600; margin-bottom: 8px; }
 .handy main { grid-template-columns: minmax(0, 560px); justify-content: center; } .handy input:not([type=file]), .handy select, .handy button { font-size: 16px; min-height: 44px; } .handy h2.fotoname { font-size: 26px; text-transform: none; color: var(--text); margin: 0; } .handy .weiter { margin-top: 16px; }
 .stamm input.kurz { width: 80px; }
+.bereiche { display: flex; flex-wrap: wrap; gap: 4px 16px; flex-basis: 100%; border: 0; margin: 2px 0 6px; padding: 0; } .bereiche legend { float: left; margin-right: 16px; padding: 0; color: var(--leise); } .bereiche label { white-space: nowrap; }
 .nfz .zeile select, .akte .zeile select { min-width: 0; max-width: 100%; flex: 0 1 auto; } .aktenspalten .liste { margin-top: 0; }
 @media (max-width: 600px) { header { flex-wrap: wrap; gap: 6px 14px; } header img { height: 40px; } header h1 { font-size: 21px; } .nfz-leiste { padding: 0 8px; } .nfz-leiste a { padding: 12px 8px; } }
 .nfz-leiste + .fehler, .handy main .fehler { position: sticky; top: 0; z-index: 5; }

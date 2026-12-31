@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { ROLLEN } from '../lib/konstanten.js';
+import { Bereichswahl } from './bereiche.js';
 import { api, felder } from './daten.js';
 
 /** Wer ist angemeldet? `me` ist null, solange das noch offen ist. */
@@ -27,6 +28,7 @@ const HINWEIS = {
 export function Anmeldung({ me, laden, rollen = [] }) {
   const [hinweis, setHinweis] = useState('');
   const [fehler, setFehler] = useState('');
+  const [rolle, setRolle] = useState(rollen[0] ?? Object.keys(ROLLEN)[0]); // nur im Entwicklungs-Login
   useEffect(() => {
     const url = new URL(location.href);
     setHinweis(HINWEIS[url.searchParams.get('anmeldung')] ?? '');
@@ -46,7 +48,8 @@ export function Anmeldung({ me, laden, rollen = [] }) {
     {me.devLogin && <form onSubmit={async (e) => { const f = felder(e); await api('login', f); laden(f.rolle); }}>
       <h3>Entwicklung</h3>
       <input name="name" placeholder="Name" aria-label="Name" required />
-      <select name="rolle" aria-label="Rolle" defaultValue={rollen[0]}>{Object.entries(ROLLEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      <select name="rolle" aria-label="Rolle" value={rolle} onChange={(ev) => setRolle(ev.target.value)}>{Object.entries(ROLLEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      {rolle === 'admin' && <Bereichswahl start={['system']} />}
       <button className="haupt">Anmelden</button>
     </form>}
     {!me.cevidb && !me.devLogin && <p>Die Anmeldung über die Cevi.DB ist auf diesem Server nicht eingerichtet.</p>}

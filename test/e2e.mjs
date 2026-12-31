@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { liesBand } from '../lib/band.js';
 import { nummer, passt, vonFrueher } from '../lib/adressen.js';
-import { createSession } from '../lib/auth.js';
-import { gescheitert, rollenAus, ziel } from '../lib/oauth.js';
+import { ZUGEORDNET, aktionen, bereichVon } from '../lib/admin.js';
+import { createSession, signieren } from '../lib/auth.js';
+import { bereicheAus, gescheitert, rollenAus, ziel } from '../lib/oauth.js';
 import { nachLV95, plane } from '../lib/wmts.js';
 import pg from 'pg';
 import http from 'node:http';
@@ -13,6 +14,7 @@ import { feldzeit } from '../lib/zeit.js';
 import { liesMesswerte, liesStationen, messwerte, prognose, station, stationen } from '../lib/wetter.js';
 import { beaufort, himmelsrichtung, windstufe } from '../lib/wind.js';
 
+process.env.SESSION_SECRET ??= 'nur-lokal'; // wie in docker-compose.yml
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 async function call(pfad, { cookie, body, token } = {}) {
   const res = await fetch(`${BASE}/api/${pfad}`, {
@@ -217,6 +219,27 @@ ok([await verwalte('zuordnungSpeichern', gruppe), await verwalte('zuordnungSpeic
 ok(await verwalte('zuordnungSpeichern', { ...gruppe, rolle: 'chef' }), 400, 'Unbekannte Rolle abgelehnt');
 const [zuordnung] = (await stamm()).zuordnungen;
 ok([zuordnung.gruppe_id, await verwalte('zuordnungLoeschen', { id: zuordnung.id })], [113, 200], 'Zuordnung gespeichert und gelöscht');
+// Bereiche der Administration
+const journalText = async () => (await call('ez/journal?anzahl=1&admin=1', { cookie: ez })).data.eintraege.at(-1).text, admingruppe = { ...gruppe, rolle: 'admin' };
+ok([await verwalte('zuordnungSpeichern', admingruppe), await verwalte('zuordnungSpeichern', { ...admingruppe, unsinn: 'on' })], [400, 400], 'Administration braucht mindestens einen Bereich');
+ok([await verwalte('zuordnungSpeichern', { ...admingruppe, einsatzmittel: 'on', notfallzentrum: 'on' }), (await stamm()).zuordnungen[0].bereiche, await journalText()],
+  [200, ['einsatzmittel', 'notfallzentrum'], 'Administration: Rolle Administration (Einsatzmittel, Notfallzentrum) für Cevi.DB-Gruppe 113 Testgruppe gespeichert'], 'Zuordnung nennt die Bereiche, das Journal auch');
+const adminzuordnung = (await stamm()).zuordnungen[0].id;
+ok([await verwalte('zuordnungSpeichern', { ...admingruppe, id: adminzuordnung, einsatzmittel: 'on', system: 'on' }), (await stamm()).zuordnungen[0].bereiche], [200, ['system']], '«System» umfasst die anderen Bereiche');
+ok([await verwalte('zuordnungSpeichern', { ...gruppe, id: adminzuordnung, einsatzmittel: 'on' }), (await stamm()).zuordnungen[0].bereiche, await verwalte('zuordnungLoeschen', { id: adminzuordnung })], [200, [], 200], 'Andere Rollen haben keine Bereiche');
+ok([Object.keys(aktionen).filter((a) => !ZUGEORDNET.includes(a)), ZUGEORDNET.filter((a) => !aktionen[a]), bereichVon('nochNeu')], [[], [], 'system'], 'Jede Aktion der Administration gehört zu einem Bereich, neue verlangen Vollzugriff');
+const nurBereich = async (...bereiche) => (await call('login', { body: { name: 'Teil Admin', rolle: 'admin', ...Object.fromEntries(bereiche.map((b) => [b, 'on'])) } })).cookie;
+const EIGENE = { einsatzmittel: ['einheiten', 'einstellung', 'status', 'typen'], einsatzfuehrung: ['abschlussarten', 'arten', 'einstellung', 'felder', 'messstationen', 'stichwoerter'], notfallzentrum: ['entlassungsgruende', 'raeume', 'raumeinstellung', 'raumstatus', 'raumtypen', 'sichtungsstufen', 'vitalfelder'] };
+for (const [b, felder] of Object.entries(EIGENE)) {
+  const cookie = await nurBereich(b), { data } = await call('admin/stammdaten', { cookie }), fremde = Object.keys(aktionen).filter((a) => bereichVon(a) !== b);
+  ok([data.bereiche, Object.keys(data).filter((k) => k !== 'bereiche').sort(), (await Promise.all(fremde.map((a) => verwalte(a, {}, cookie)))).filter((s) => s !== 403), fremde.length > 15], [[b], felder, [], true], `Administration nur «${b}»: sieht und ändert nichts anderes`);
+}
+const teilAdmin = await nurBereich('einsatzmittel', 'einsatzfuehrung');
+ok([await verwalte('typSpeichern', { name: 'Teiltyp', icon: 'users' }, teilAdmin), await verwalte('stichwortSpeichern', { name: 'Teilstichwort' }, teilAdmin), await verwalte('raumtypSpeichern', { name: 'Teilraum', icon: 'users' }, teilAdmin), await verwalte('zuordnungSpeichern', { ...admingruppe, system: 'on' }, teilAdmin)], [200, 200, 403, 403], 'Mehrere Bereiche zusammen, ohne Vollzugriff keine Rollenvergabe');
+const teilStamm = await stamm();
+await verwalte('typLoeschen', { id: teilStamm.typen.find((t) => t.name === 'Teiltyp').id }); await verwalte('stichwortLoeschen', { id: teilStamm.stichwoerter.find((s) => s.name === 'Teilstichwort').id });
+const signiert = (inhalt) => `els=${signieren('sitzung', inhalt, 600)}`;
+ok([(await call('admin/stammdaten', { cookie: signiert({ name: 'Alt', rolle: 'admin', rollen: ['admin'] }) })).status, (await call('admin/stammdaten', { cookie: signiert({ name: 'Ohne', rolle: 'admin', rollen: ['admin'], bereiche: [] }) })).data.bereiche, (await call('ez/lage', { cookie: signiert({ name: 'Alt', rolle: 'ez', rollen: ['ez'] }) })).status], [401, [], 200], 'Anmeldung ohne Bereiche gibt keinen Zugriff auf die Administration');
 const logo = async (variante = 'hell') => { const r = await fetch(`${BASE}/api/logo/${variante}`); return [r.status, r.headers.get('content-type'), r.headers.get('content-security-policy')?.includes('sandbox')]; };
 ok(await logo(), [200, 'image/svg+xml', true], 'Standardlogo ohne Anmeldung sichtbar');
 ok(await verwalte('logoSpeichern', { variante: 'hell', datei: 'data:text/html;base64,PGI+' }), 400, 'Andere Dateitypen als Logo abgelehnt');
@@ -241,6 +264,7 @@ ok(await db('els_admin', 'stamm_dev', 'SELECT * FROM einsatz.notruf'), '42501', 
 ok(await db('els_admin', 'stamm_dev', 'SELECT * FROM medizin.patient'), '42501', 'DB: Administration liest keine Patienten');
 ok(await db('els_ez', 'ez_dev', "UPDATE einsatz.einheit SET name='x'"), '42501', 'DB: EZ ändert keine Stammdaten');
 ok(await db('els_ez', 'ez_dev', 'SELECT * FROM einsatz.rollenzuordnung'), '42501', 'DB: EZ liest keine Rollenzuordnung');
+ok([await db('els_admin', 'stamm_dev', "INSERT INTO einsatz.rollenzuordnung (rolle, gruppe_id, gruppe_name) VALUES ('admin', 5, 'x')"), await db('els_admin', 'stamm_dev', "INSERT INTO einsatz.rollenzuordnung (rolle, gruppe_id, gruppe_name, bereiche) VALUES ('ez', 5, 'x', '{einsatzmittel}')"), await db('els_admin', 'stamm_dev', "INSERT INTO einsatz.rollenzuordnung (rolle, gruppe_id, gruppe_name, bereiche) VALUES ('admin', 5, 'x', '{alles}')")], ['23514', '23514', '23514'], 'DB: unstimmige Bereiche sind unmöglich');
 ok(await db('els_leitung', 'leitung_dev', "INSERT INTO einsatz.journal (autor, automatisch, text) VALUES ('x', false, 'x')"), '42501', 'DB: Leitung schreibt kein Journal');
 ok(await db('els_leitung', 'leitung_dev', "UPDATE einsatz.einsatz SET stichwort='x'"), '42501', 'DB: Leitung ändert keine Einsätze');
 ok(await db('els_leitung', 'leitung_dev', 'SELECT * FROM medizin.patient'), '42501', 'DB: Leitung liest keine Patienten');
@@ -597,6 +621,10 @@ ok(rollenAus([rolle(8, 'Mitglied')], zuordnungen), ['leitung'], 'Zuordnung mit C
 ok(rollenAus([rolle(8, 'Leitung'), rolle(7, 'Mitglied')], zuordnungen), ['ez', 'leitung', 'nfz'], 'Mehrere Rollen zur Wahl');
 ok(rollenAus([rolle(9, 'Mitglied')], zuordnungen, [9]), ['admin'], 'Gruppe aus CEVIDB_GROUP_ADMIN wird Administration');
 ok(rollenAus(undefined, zuordnungen), [], 'Profil ohne Rollen gibt keinen Zugang');
+const adminzuordnungen = [{ rolle: 'admin', gruppe_id: 7, cevidb_rolle: '', bereiche: ['notfallzentrum'] }, { rolle: 'admin', gruppe_id: 8, cevidb_rolle: 'Leitung', bereiche: ['einsatzmittel'] }, { rolle: 'admin', gruppe_id: 9, cevidb_rolle: '', bereiche: ['system'] }, { rolle: 'ez', gruppe_id: 10, cevidb_rolle: '', bereiche: [] }];
+const ALLE_BEREICHE = ['einsatzmittel', 'einsatzfuehrung', 'notfallzentrum', 'system'];
+ok([[rolle(7, 'x')], [rolle(7, 'x'), rolle(8, 'Leitung')], [rolle(8, 'Mitglied')], [rolle(9, 'x')], [rolle(10, 'x')], undefined].map((r) => bereicheAus(r, adminzuordnungen)), [['notfallzentrum'], ['einsatzmittel', 'notfallzentrum'], [], ALLE_BEREICHE, [], []], 'Bereiche aller Gruppen einer Person zählen zusammen');
+ok(bereicheAus([rolle(7, 'x')], adminzuordnungen, [7]), ALLE_BEREICHE, 'Gruppe aus CEVIDB_GROUP_ADMIN hat Vollzugriff');
 ok(['/foto', '//boese.ch', '/\\boese.ch', 'https://boese.ch', undefined].map(ziel), ['/foto', '/', '/', '/', '/'], 'Nach dem Login nur auf Seiten des ELS');
 ok(['/\t/boese.ch', '/.//boese.ch', '/\n//boese.ch', '/a/..//boese.ch', '/behandlung/12', '/rapport?tag=2027-07-20'].map(ziel), ['/', '/', '/', '/', '/behandlung/12', '/rapport?tag=2027-07-20'], 'Auch versteckte fremde Adressen abgelehnt, Unterseiten bleiben erhalten');
 ok([gescheitert('/behandlung/12', 'fehler'), gescheitert('/rapport?tag=2027-07-20', 'abgebrochen'), gescheitert(undefined, 'abgebrochen')], ['/behandlung/12?anmeldung=fehler', '/rapport?tag=2027-07-20&anmeldung=abgebrochen', '/?anmeldung=abgebrochen'], 'Missglückte Anmeldung führt zur geöffneten Seite zurück');
@@ -612,7 +640,6 @@ ok(await Promise.all(['/gibtesnicht', '/notfallzentrum/12', '/behandlung/12/x'].
 // Rolle wechseln: nur unter den eigenen Rollen, ohne die Anmeldung zu verlaengern
 const wechsel = (cookie, rolle) => call('login/rolle', { cookie, body: { rolle } });
 const ich = async (cookie) => (await call('me', { cookie })).data;
-process.env.SESSION_SECRET ??= 'nur-lokal'; // wie in docker-compose.yml
 const sitzung = (person, sekunden) => `els=${createSession(person, sekunden)}`;
 const beideRollen = sitzung({ name: 'Bea Beide', rolle: 'ez', rollen: ['ez', 'nfz'] }, 600), nachher = sitzungAus(await fetch(`${BASE}/api/login/rolle`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: beideRollen }, body: '{"rolle":"nfz"}' }));
 ok([(await call('ez/lage', { cookie: beideRollen })).status, (await call('nfz/uebersicht', { cookie: beideRollen })).status], [200, 403], 'Mehrere Rollen: es gilt nur die aktive');
