@@ -149,6 +149,14 @@ Wallboard (`/wallboard`) und Tagesrapport (`/rapport`) zeigen dieselben Zahlen a
 - **Löschen:** Messwerte sind keine Personendaten und bleiben auch bei «Sämtliche Daten löschen». Grenzwerte und Messstation gehen dabei auf die Startwerte zurück.
 - Die Daten stehen unter CC BY, MeteoSchweiz ist auf der Seite als Quelle genannt.
 
+## Einstellungen übertragen
+Einstellungen stehen in der Datenbank und gehen mit einem Update nicht mit. Die Seite «Einstellungen übertragen» exportiert sie als JSON und liest sie anderswo ein (`lib/einstellungen.js`).
+- **Nicht enthalten:** Einsätze, Patienten, Personenliste, Testdaten, Rollen, Cevi.DB, Telefone und die Lagerapotheke (sie gehört dem Notfallzentrum, die Administration hat kein Recht darauf). So enthält die Datei keine Personendaten und keine Schlüssel.
+- **Zuordnung über Namen:** Nummern der Datenbank stehen nicht in der Datei. Status erkennt das System zuerst an ihrer Nummer, Standardfelder an ihrem Schlüssel.
+- **Vorschau:** Der Server führt das Einlesen aus und macht es rückgängig, sie zeigt darum genau, was geschieht. Ändert sich bis zur Bestätigung etwas, verlangt er eine neue Vorschau.
+- **Alles oder nichts:** Ein ungültiger Wert verwirft das ganze Einlesen. Gelöscht wird nur auf Wunsch, und nie etwas, das gerade gebraucht wird.
+- **Neue Einstellungen** müssen in `lib/einstellungen.js` ergänzt werden. Ein Test vergleicht die Spalten mit der Datenbank und meldet, was fehlt.
+
 ## Rollen aus der Cevi.DB
 Wie in conveniat-webpage (`CEVIDB_GROUP_*`) hängt ein Recht an einer Gruppen-ID. Zusätzlich lässt sich eine Zuordnung auf eine Rolle in der Gruppe einschränken.
 Login per OAuth (mit PKCE) gegen `/oauth/authorize` und `/oauth/token`, danach liefert `/oauth/profile` unter `roles` je `group_id`, `group_name`, `role_name` und `role_class` (Header `X-Scope: with_roles`).

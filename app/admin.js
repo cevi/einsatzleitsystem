@@ -4,7 +4,7 @@ import { ADMINBEREICHE, PRIOS, ROLLEN, STANDARDFELDER } from '../lib/konstanten.
 import { EREIGNISSE, meldeadresse } from '../lib/telefon.js';
 import { Link } from './adresse.js';
 import { Bereichswahl } from './bereiche.js';
-import { felder, uhr, useDaten } from './daten.js';
+import { api, felder, uhr, useDaten } from './daten.js';
 import { Icon } from './lucide.js';
 import { Sortierbar } from './sortierbar.js';
 import { Stufenliste } from './wind.js';
@@ -40,6 +40,7 @@ const MENUE = [
     ['rollen', 'Rollen und Cevi.DB', 'key-round', Rollen],
     ['telefone', 'Telefone', 'phone', Telefone],
     ['darstellung', 'Logos', 'image', Darstellung],
+    ['uebertragen', 'Einstellungen übertragen', 'file-down', Uebertragen],
     ['loeschen', 'Daten löschen', 'trash-2', Loeschen]]],
 ];
 
@@ -483,6 +484,68 @@ function Darstellung({ d, tue }) {
         {d.eigeneLogos.includes(variante) && <button onClick={() => sende('logoLoeschen', { variante })}>Standardlogo wiederherstellen</button>}
       </div></div>)}
     </div>
+  </>;
+}
+
+/** Was sich in einem Teil aendert, zum Aufklappen. */
+function Teil({ t, loeschen }) {
+  const zahlen = [[t.neu, 'neu'], [t.geaendert, 'geändert'], [t.geloescht, 'gelöscht']].filter(([l]) => l.length).map(([l, was]) => `${l.length} ${was}`);
+  if (t.reihenfolge) zahlen.push('Reihenfolge');
+  const zeile = (wort, liste, klasse) => liste.length > 0 && <li className={klasse}><b>{wort}:</b> {liste.join(', ')}</li>;
+  if (!zahlen.length && !t.fehlt.length && !t.bleibt.length) return <small>keine Änderung</small>;
+  return <details><summary>{zahlen.join(', ') || 'keine Änderung'}{t.fehlt.length > 0 && ` · ${t.fehlt.length} nur hier`}{t.bleibt.length > 0 && ` · ${t.bleibt.length} bleibt`}</summary><ul>
+    {zeile('Neu', t.neu)}{t.geaendert.map((g) => <li key={g.name}><b>{g.name}:</b> {g.was.join('; ')}</li>)}{t.reihenfolge && <li>Die Reihenfolge ändert sich.</li>}
+    {zeile('Wird gelöscht', t.geloescht, 'fehlertext')}{zeile('Bleibt trotzdem', t.bleibt)}{!loeschen && zeile('Nur hier, bleibt', t.fehlt)}</ul></details>;
+}
+
+function Uebertragen({ d, tue }) {
+  const [datei, setDatei] = useState(null), [aus, setAus] = useState([]), [loeschen, setLoeschen] = useState(false); // aus: abgewaehlte Teile
+  const [vorschau, setVorschau] = useState(null), [fehler, setFehler] = useState(''), [laeuft, setLaeuft] = useState(false), [fertig, setFertig] = useState(false);
+  const zeige = async (inhalt, ohne, weg, alle) => {
+    setDatei(inhalt); setAus(ohne); setLoeschen(weg); setLaeuft(true); setFehler('');
+    try { setVorschau({ ...await api('admin/einstellungenPruefen', { datei: inhalt, loeschen: weg, teile: alle?.filter((t) => !ohne.includes(t.teil)).map((t) => t.teil) }), gilt: true }); }
+    catch (e) { setFehler(e.message); setVorschau((v) => v && { ...v, gilt: false }); }
+    setLaeuft(false);
+  };
+  const waehle = async (ev) => {
+    const [f] = ev.target.files;
+    ev.target.value = '';
+    if (!f) return;
+    setVorschau(null); setDatei(null); setFertig(false);
+    let inhalt;
+    try { inhalt = JSON.parse(await f.text()); } catch { setFehler('Die Datei lässt sich nicht lesen.'); return; }
+    await zeige(inhalt, [], false);
+  };
+  const alle = vorschau?.alle, aendert = vorschau?.gilt && vorschau.teile.some((t) => t.neu.length || t.geaendert.length || t.geloescht.length || t.reihenfolge);
+  const weg = vorschau?.gilt ? vorschau.teile.reduce((n, t) => n + t.geloescht.length, 0) : 0;
+  const einlesen = async () => {
+    if (!confirm(`Einstellungen jetzt übernehmen?${weg ? ` ${weg} ${weg === 1 ? 'Eintrag wird' : 'Einträge werden'} gelöscht.` : ''} Das lässt sich nicht rückgängig machen.`)) return;
+    setLaeuft(true);
+    const r = await tue('einstellungenEinlesen', { datei, loeschen, teile: vorschau.teile.map((t) => t.teil), kennung: vorschau.kennung }, 'Einstellungen übernommen.');
+    setLaeuft(false);
+    if (r) { setVorschau(null); setDatei(null); setFertig(true); dispatchEvent(new Event('logo')); } else setVorschau({ ...vorschau, gilt: false });
+  };
+  return <>
+    <p>Nimmt die Einstellungen aus diesem System in ein anderes mit, zum Beispiel vom Testsystem ins Live-System oder ins nächste Lager.</p>
+    <h3>1. Hier exportieren</h3>
+    <p><a className="knopf haupt" href="/api/admin/einstellungen" download>Einstellungen herunterladen</a></p>
+    <p><small>Enthalten sind alle Seiten unter Einsatzmittel, Einsatzführung und Notfallzentrum, dazu Zeitraum und Logos. <b>Nicht enthalten</b> sind Einsätze, Patienten, Personenliste, Testdaten, Rollen, Cevi.DB und Telefone. Rollen und Telefone im anderen System neu einrichten. Die Lagerapotheke führt das Notfallzentrum selbst.</small></p>
+    <h3>2. Im anderen System einlesen</h3>
+    {d.testdaten ? <div className="hinweis">Hier sind Testdaten aktiv. Zum Einlesen zuerst unter <Link zu="/admin/testdaten">Testdaten</Link> entfernen.</div>
+      : <p><label className="knopf">Datei wählen …<input type="file" accept=".json,application/json" onChange={waehle} disabled={laeuft} /></label> <small>Zuerst kommt eine Vorschau, geändert wird noch nichts.</small></p>}
+    {fehler && <div className="fehler" role="alert">{fehler}</div>}
+    {fertig && !datei && !fehler && <p>Bitte die Einheiten und Räume kurz kontrollieren.</p>}
+    {alle && <div className="vorschau-einstellungen">
+      <h3>Vorschau</h3>
+      {vorschau.erstellt && !isNaN(new Date(vorschau.erstellt)) && <p>Datei vom {new Date(vorschau.erstellt).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' })}. Übernommen wird, was angekreuzt ist.</p>}
+      {alle.map((a, i) => { const t = vorschau.teile.find((x) => x.teil === a.teil); return <div key={a.teil}>{a.bereich !== alle[i - 1]?.bereich && <h4>{a.bereich}</h4>}
+        <div className="teil"><label><input type="checkbox" checked={!aus.includes(a.teil)} disabled={laeuft} onChange={() => zeige(datei, aus.includes(a.teil) ? aus.filter((x) => x !== a.teil) : [...aus, a.teil], loeschen, alle)} /> {a.name}</label>
+          {aus.includes(a.teil) ? <small>wird nicht übernommen</small> : t && vorschau.gilt && <Teil t={t} loeschen={loeschen} />}</div></div>; })}
+      <p><label><input type="checkbox" checked={loeschen} disabled={laeuft} onChange={() => zeige(datei, aus, !loeschen, alle)} /> <b>Auch löschen, was nicht in der Datei steht</b></label><br />
+        <small>Ohne Häkchen bleiben diese Einträge («nur hier»). Was gerade gebraucht wird, bleibt in jedem Fall.</small></p>
+      <div className="zeile"><button className="haupt" disabled={laeuft || !aendert} onClick={einlesen}>{laeuft ? 'Einen Moment …' : 'Übernehmen …'}</button>
+        <button disabled={laeuft} onClick={() => { setVorschau(null); setDatei(null); setFehler(''); }}>Abbrechen</button>
+        {vorschau.gilt && !aendert && <span>Alles ist schon gleich.</span>}</div></div>}
   </>;
 }
 

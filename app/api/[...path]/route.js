@@ -134,6 +134,10 @@ async function handle(req, ctx) {
       const s = verlange(req, 'admin');
       if (!post && name === 'stammdaten') return Response.json(await admin.stammdaten(s.bereiche));
       if (post && Object.hasOwn(admin.aktionen, name) && !s.bereiche.includes(admin.bereichVon(name))) throw new Fehler(403, 'Keine Berechtigung für diesen Bereich');
+      if (!post && name === 'einstellungen') {
+        if (!s.bereiche.includes('system')) throw new Fehler(403, 'Keine Berechtigung für diesen Bereich');
+        return new Response(JSON.stringify(await admin.einstellungen(), null, 1), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="els-einstellungen-${new Date().toISOString().slice(0, 10)}.json"` } });
+      }
       if (post && Object.hasOwn(admin.aktionen, name)) return Response.json((await admin.aktionen[name](s.name, body)) ?? {});
     }
     throw new Fehler(404, 'Nicht gefunden');
