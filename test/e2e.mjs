@@ -39,7 +39,7 @@ const startwerte = async () => {
   const ohne = (l) => l.map(({ id, art_id, ...w }) => ({ ...w, art: s.arten.find((a) => a.id === art_id)?.name }));
   const nummer = (id) => s.status.find((x) => x.id === id).nummer;
   const raumname = (id) => s.raumstatus.find((x) => x.id === id).name;
-  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung, status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
+  return { typen: ohne(s.typen), raumtypen: ohne(s.raumtypen), raumstatus: ohne(s.raumstatus), raumeinstellung: [raumname(s.raumeinstellung.status_belegung), raumname(s.raumeinstellung.status_verlassen), s.raumeinstellung.auslastung_gelb, s.raumeinstellung.auslastung_rot, s.raumeinstellung.medikamente, s.raumeinstellung.zugaenge], entlassungsgruende: ohne(s.entlassungsgruende), vitalfelder: ohne(s.vitalfelder), sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung, status: ohne(s.status), arten: ohne(s.arten), abschlussarten: ohne(s.abschlussarten), stichwoerter: ohne(s.stichwoerter), felder: ohne(s.felder),
     logos: s.eigeneLogos, einstellung: [nummer(s.einstellung.status_disposition), nummer(s.einstellung.status_abschluss), s.einstellung.beginn, s.einstellung.ende, s.einstellung.wind_ab2, s.einstellung.wind_ab3, s.einstellung.wind_ab4, s.einstellung.wind_ab5, s.einstellung.messstation] };
 };
 const frisch = await startwerte();
@@ -532,7 +532,7 @@ const eintragV = (await protokollVon(messung)).at(-1);
 ok([eintragV.text, eintragV.werte.length], ['Blutdruck 120/80 mmHg · Temperatur 37.5 °C · Herzfrequenz 0 /min · Bemerkung liegend', 4], 'Eintrag nennt nur die gemessenen Werte samt Einheit');
 ok([(await miss({ [vf.Temperatur]: '375' }))[1], (await miss({ [vf.Blutdruck]: '120/' }))[1], (await miss({ [vf.Blutdruck]: '80/120' }))[1], (await miss({ [vf.Herzfrequenz]: 'viel' }))[1]],
   ['Temperatur: 375 ist nicht möglich (15 bis 45), bitte prüfen', 'Blutdruck: bitte beide Werte erfassen, z.B. 120 / 80', 'Blutdruck: der erste Wert muss der höhere sein', 'Herzfrequenz: «viel» ist keine gültige Zahl'], 'Tippfehler werden erklärt');
-ok([(await miss({}))[0], (await nfzTue('eintrag', { patientId: messung, art: 'system', text: 'x' }))[0], (await nfzTue('eintrag', { patientId: messung, art: 'foto', text: 'x' }))[0]], [400, 400, 400], 'Leere Messung und fremde Arten abgelehnt');
+ok([(await miss({}))[0], (await nfzTue('eintrag', { patientId: messung, art: 'system', text: 'x' }))[0], (await nfzTue('eintrag', { patientId: messung, art: 'anamnese', text: 'x' }))[0], (await nfzTue('eintrag', { patientId: messung, art: 'foto', text: 'x' }))[0]], [400, 400, 400, 400], 'Leere Messung und fremde Arten abgelehnt');
 ok([await verwalte('vitalfeldSpeichern', { name: 'Blutzucker', typ: 'zahl', einheit: 'mmol/l', min: '0', max: '60', aktiv: 'on' }), await verwalte('vitalfeldSpeichern', { name: 'Falsch', typ: 'zahl', min: '9', max: '3', aktiv: 'on' }),
   await verwalte('vitalfeldSpeichern', { name: 'Falsch', typ: 'bunt', aktiv: 'on' }), await verwalte('vitalfeldSpeichern', { name: 'X', typ: 'text', aktiv: 'on' }, nfz)], [200, 400, 400, 403], 'Nur die Administration legt gültige Felder an');
 await verwalte('vitalfeldSpeichern', { id: vf.Temperatur, name: 'Temperatur', typ: 'zahl', einheit: '°C', min: 15, max: 45 });
@@ -936,6 +936,20 @@ await waehleStation('ULR'); await station(); await stationen(wetterquelle); weht
 ok([mitNeu.sort(), (await waehlbar()).map((s) => s.kuerzel).sort(), weht.verlauf.map((w) => w.boe), weht.prognose, ulrichen.prognose.length, await sicher(prognose({ punkt: null }, wetterquelle))], [['DAV', 'NEU', 'ULR'], ['NEU', 'ULR'], ulrichen.verlauf.map((w) => w.boe), [], 12, 'Fehler: Für diese Station gibt es keine Prognose'], 'Die gewählte Station bleibt in der Liste, frühere Messwerte bleiben erhalten');
 await waehleStation('NEU'); meteoschweiz.close(); // «Saemtliche Daten loeschen» setzt sie zurueck
 
+{ // Kompetenzen: Medikamente und Zugaenge
+  const schalte = async (...an) => [await verwalte('kompetenzenSpeichern', Object.fromEntries(an.map((k) => [k, 'on']))), (await saal()).kompetenzen];
+  const pid = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Kompetenz' } })).data.id, akte = async () => (await call(`nfz/akte/${pid}`, { cookie: nfz })).data;
+  const medikament = () => nfzTue('eintrag', { patientId: pid, art: 'medikament', text: 'Tee' }), zugang = { zugang: 'i.v.', ort: 'Hand', seite: 'links', loesung: 'Ringerfundin' };
+  const infusion = () => nfzTue('infusionNeu', { patientId: pid, ...zugang });
+  ok([(await saal()).kompetenzen, await medikament(), await infusion()], [{ medikamente: true, zugaenge: true }, 200, 200], 'Medikamente und Zugänge sind am Anfang erlaubt');
+  ok([await schalte('zugaenge'), await medikament(), await infusion()], [[200, { medikamente: false, zugaenge: true }], [409, 'Medikamente sind in der Administration ausgeschaltet'], 200], 'Medikamente ausgeschaltet, Zugänge nicht');
+  ok([await schalte('medikamente'), await medikament(), await infusion()], [[200, { medikamente: true, zugaenge: false }], 200, [409, 'Zugänge sind in der Administration ausgeschaltet']], 'Zugänge ausgeschaltet, Medikamente nicht');
+  const [zweite, erste] = (await akte()).infusion;
+  ok([await schalte(), await nfzTue('infusionAendern', { patientId: pid, id: erste.id, version: erste.version, ...zugang, loesung: 'nichts', beginn: feldzeit(erste.beginn) }), await nfzTue('infusionBeenden', { patientId: pid, id: zweite.id }), await nfzTue('sauerstoffNeu', { patientId: pid, art: 'Nasenbrille', liter: '2' }), await nfzTue('eintrag', { patientId: pid, art: 'befund', text: 'x' })],
+    [[200, { medikamente: false, zugaenge: false }], 200, 200, 200, 200], 'Laufende Infusionen lassen sich ändern und beenden, Sauerstoff und Befund gehen weiter');
+  ok([(await akte()).protokoll.filter((l) => l.art === 'medikament').length, (await call('ez/journal?anzahl=1&admin=1', { cookie: ez })).data.eintraege.at(-1).text, await verwalte('kompetenzenSpeichern', { medikamente: 'on' }, nfz)],
+    [2, 'Administration: Kompetenzen im Notfallzentrum: Medikamente aus, Zugänge aus', 403], 'Frühere Einträge bleiben, das Journal hält es fest, nur die Administration schaltet');
+}
 { // Raumtyp, der nicht zur Auslastung zaehlt
   const zahlen = async () => { const { plaetze, frei, behandlung } = (await stat()).notfallzentrum; return [plaetze, frei, behandlung]; };
   const isolation = async (felder) => [await verwalte('raumtypSpeichern', { id: (await stamm()).raumtypen.find((t) => t.name === 'Isolation')?.id, name: 'Isolation', icon: 'virus', ...felder }), (await stamm()).raumtypen.find((t) => t.name === 'Isolation').zaehlt];
