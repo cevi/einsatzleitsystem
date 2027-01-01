@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { gesperrt } from '../lib/konstanten.js';
 import { Link, gehe } from './adresse.js';
 import Aufnahme from './aufnahme.js';
 import Behandlung from './behandlung.js';
@@ -27,7 +28,7 @@ export default function NFZ({ seite, fallId }) {
       <nav aria-label="Notfallzentrum">
         <Link zu="/notfallzentrum" aria-current={seite === 'notfallzentrum' ? 'page' : undefined}><Icon name="door-open" /> Aufnahme und Räume</Link>
         <Link zu="/behandlung" aria-current={seite === 'behandlung' ? 'page' : undefined}><Icon name="stethoscope" /> Behandlung</Link>
-        <Link zu="/lagerapotheke" aria-current={seite === 'lagerapotheke' ? 'page' : undefined}><Icon name="pill-bottle" /> Lagerapotheke</Link></nav>
+        {d.kompetenzen.medikamente && <Link zu="/lagerapotheke" aria-current={seite === 'lagerapotheke' ? 'page' : undefined}><Icon name="pill-bottle" /> Lagerapotheke</Link>}</nav>
       <div className="kennzahlen">
         <span title="Von der EZ angemeldet, noch nicht eingetroffen"><Icon name="ambulance" /> <b>{d.angemeldet.length}</b> unterwegs</span>
         <span><Icon name="armchair" /> <b>{wartend.length}</b> wartend</span>
@@ -35,7 +36,7 @@ export default function NFZ({ seite, fallId }) {
         <span className={`auslastung ${ampel}`} title={ohne.length ? `Ohne ${ohne.join(', ')}` : undefined}><b>{frei}</b> von {plaetze} Plätzen frei{plaetze > 0 && ` · ${Math.floor(auslastung)} % ausgelastet`}</span></div>
     </div>
     {meldung && <div className="fehler" role="alert">{meldung}</div>}
-    {seite === 'lagerapotheke' ? <Lagerapotheke /> : seite === 'behandlung' ? <Behandlung d={d} tue={tue} oeffnen={oeffnen} fallId={fallId} anmeldung={anmeldung} setAnmeldung={setAnmeldung} />
+    {seite === 'lagerapotheke' ? (d.kompetenzen.medikamente ? <Lagerapotheke /> : <section className="leer"><p>{gesperrt('medikament', d.kompetenzen)}.</p></section>) : seite === 'behandlung' ? <Behandlung d={d} tue={tue} oeffnen={oeffnen} fallId={fallId} anmeldung={anmeldung} setAnmeldung={setAnmeldung} />
       : <Aufnahme d={d} tue={tue} oeffnen={oeffnen} anmeldung={anmeldung} setAnmeldung={setAnmeldung} />}
   </>;
 }

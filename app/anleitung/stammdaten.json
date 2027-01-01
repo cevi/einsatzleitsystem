@@ -44,7 +44,7 @@
   {"id":2,"name":"Belegt","farbe":"#d03b3b","kategorie":"belegt","position":2},
   {"id":3,"name":"Desinfizierung","farbe":"#e8a000","kategorie":"gesperrt","position":3},
   {"id":4,"name":"Nicht verfügbar","farbe":"#7a808a","kategorie":"gesperrt","position":4}],
-"raumeinstellung": {"status_belegung":2,"status_verlassen":3,"auslastung_gelb":70,"auslastung_rot":90,"wartezeit_warnung":80},
+"raumeinstellung": {"status_belegung":2,"status_verlassen":3,"auslastung_gelb":70,"auslastung_rot":90,"wartezeit_warnung":80,"medikamente":true,"zugaenge":true},
 "entlassungsgruende": [
   {"id":1,"name":"Behandelt / entlassen","icon":"heart","aktiv":true,"position":1},
   {"id":2,"name":"In Begleitung entlassen","icon":"users","aktiv":true,"position":2},

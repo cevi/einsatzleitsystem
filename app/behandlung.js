@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { EINTRAGSARTEN, PROTOKOLLART } from '../lib/konstanten.js';
+import { EINTRAGSARTEN, PROTOKOLLART, gesperrt } from '../lib/konstanten.js';
 import { GABEN } from '../lib/gaben.js';
 import { keineAllergien } from '../lib/sampler.js';
 import { EINHEITEN, WEGE } from '../lib/medikament.js';
@@ -139,7 +139,8 @@ function Allergien({ x, schreibe }) {
 }
 
 function Eintrag({ d, x, schreibe }) {
-  const [art, setArt] = useState(EINTRAGSARTEN[0]);
+  const [wahl, setWahl] = useState(EINTRAGSARTEN[0]), arten = [...EINTRAGSARTEN, ...Object.keys(GABEN)].filter((k) => !gesperrt(k, d.kompetenzen));
+  const art = arten.includes(wahl) ? wahl : arten[0]; // gerade in der Administration ausgeschaltet
   const [runde, setRunde] = useState(0); // leert die Felder nach dem Speichern
   const eintragen = async (ev) => {
     const f = felder(ev);
@@ -147,7 +148,7 @@ function Eintrag({ d, x, schreibe }) {
     if (await schreibe('eintrag', art === 'vitalwerte' ? { art, werte, zeitpunkt: f.zeitpunkt } : { art, text: f.text, zeitpunkt: f.zeitpunkt })) setRunde(runde + 1);
   };
   return <div className="eintrag">
-    <div className="arten" role="radiogroup" aria-label="Art des Eintrags">{[...EINTRAGSARTEN, ...Object.keys(GABEN)].map((k) => <label key={k}><input type="radio" name="art" checked={art === k} onChange={() => setArt(k)} />{PROTOKOLLART[k]}</label>)}</div>
+    <div className="arten" role="radiogroup" aria-label="Art des Eintrags">{arten.map((k) => <label key={k}><input type="radio" name="art" checked={art === k} onChange={() => setWahl(k)} />{PROTOKOLLART[k]}</label>)}</div>
     {art === 'medikament' ? <Medikament x={x} schreibe={schreibe} /> : GABEN[art] ? <GabeForm key={art} typ={art} schreibe={schreibe} /> : <form onSubmit={eintragen}>{art !== 'vitalwerte' ? <textarea key={`${art}-${runde}`} name="text" rows="4" aria-label="Eintrag" required />
       : <div key={`v-${runde}`} className="vitalfelder">{d.vitalfelder.map((v) => v.typ === 'text'
         ? <label key={v.id} className="ganz"><span>{v.name}</span><textarea name={`v${v.id}`} rows="2" /></label>

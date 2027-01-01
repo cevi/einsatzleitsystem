@@ -1,7 +1,7 @@
 import { liesBand } from '../../lib/band.js';
 import { Fehler } from '../../lib/fehler.js';
 import { liesFormular } from '../../lib/formular.js';
-import { ADMINBEREICHE, einsatzId, notruftext, uebergabetext } from '../../lib/konstanten.js';
+import { ADMINBEREICHE, einsatzId, gesperrt, notruftext, uebergabetext } from '../../lib/konstanten.js';
 import { liesGabe, normal, suchwoerter } from '../../lib/medikament.js';
 import { liesAllergien, liesSampler, samplerstand } from '../../lib/sampler.js';
 import { GABEN, beendeteGabe, beiEntlassung, geaenderteGabe, neueGabe } from '../../lib/gaben.js';
@@ -60,8 +60,10 @@ export function beispielserver(rolle, name) {
   const iso = (g) => ({ ...g, beginn: new Date(g.beginn).toISOString(), ende: g.ende && new Date(g.ende).toISOString() });
   const halteFest = (typ, id, eintraege) => { for (const [text, t] of eintraege) protokoll(id, typ, text, { geschehen: t?.toISOString() ?? null }); };
   const speichereGabe = (typ, alt, { gabe, eintraege }) => { Object.assign(alt, iso(gabe), { version: alt.version + 1 }); halteFest(typ, alt.patient_id, eintraege); };
+  const erlaubt = (art) => { const grund = gesperrt(art, s.raumeinstellung); if (grund) throw new Fehler(409, grund); };
   const gabenaktionen = (typ) => ({
     [`nfz/${typ}Neu`]: (b) => {
+      erlaubt(typ);
       const { gabe, eintraege } = neueGabe(typ, b, von(s.patienten, b.patientId).eroeffnet, new Date(jetzt()));
       halteFest(typ, b.patientId, eintraege);
       return { id: neu(s[typ], { patient_id: b.patientId, ...iso(gabe), version: 1 }).id };
@@ -98,7 +100,7 @@ export function beispielserver(rolle, name) {
         prognose: [96, 104, 112, 98, 82, 71, 60, 49, 40, 33, 28, 25].map((boe, i) => ({ zeit: zeit(stunde + i * 3_600_000), mittel: Math.round(boe * 5) / 10, boe, hoch: Math.round(boe * 1.3), richtung: 240 + i * 4 })) };
     },
     'nfz/uebersicht': () => ({ jetzt: jetzt(), angemeldet: s.anmeldungen.filter((a) => !a.erledigt), patienten: s.patienten.map(fall), raumstatus: s.raumstatus, entlassungsgruende: s.entlassungsgruende,
-      vitalfelder: s.vitalfelder.filter((v) => v.aktiv), auslastung: { gelb: s.raumeinstellung.auslastung_gelb, rot: s.raumeinstellung.auslastung_rot }, sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung,
+      vitalfelder: s.vitalfelder.filter((v) => v.aktiv), auslastung: { gelb: s.raumeinstellung.auslastung_gelb, rot: s.raumeinstellung.auslastung_rot }, sichtungsstufen: s.sichtungsstufen, wartezeitWarnung: s.raumeinstellung.wartezeit_warnung, kompetenzen: { medikamente: s.raumeinstellung.medikamente, zugaenge: s.raumeinstellung.zugaenge },
       raeume: s.raeume.map((r) => { const t = von(s.raumtypen, r.typ_id), x = von(s.raumstatus, r.status_id); return { ...r, typ: t.name, icon: t.icon, zaehlt: t.zaehlt, status: x.name, farbe: x.farbe, kategorie: x.kategorie }; }) }),
     'nfz/lagerapotheke': () => ({ lager: lagerliste(), verzeichnis: { stand: ARZNEIMITTEL.stand, geprueft: jetzt(), fehler: null, anzahl: ARZNEIMITTEL.liste.length } }),
     'nfz/arzneimittel': (p) => {
@@ -217,6 +219,7 @@ export function beispielserver(rolle, name) {
     'nfz/lagerSpeichern': (b) => { Object.assign(von(s.lager, b.id), { staerke: b.staerke ?? '', bemerkung: b.bemerkung ?? '', vorraetig: Boolean(b.vorraetig), geaendert: jetzt() }); },
     'nfz/lagerEntfernen': (b) => { s.lager.splice(s.lager.indexOf(von(s.lager, b.id)), 1); },
     'nfz/eintrag': (b) => {
+      erlaubt(b.art);
       if (b.lagerId || b.arzneimittelId) { const { text, medikament } = liesGabe(mittel(b), b); return void protokoll(b.patientId, b.art, text, { medikament, ...geschehen(b) }); }
       if (b.art !== 'vitalwerte') return void protokoll(b.patientId, b.art, b.text, geschehen(b));
       const werte = s.vitalfelder.filter((f) => b.werte[f.id]?.trim()).map(({ id, name: n, typ, einheit }) => ({ name: n, typ, einheit, wert: b.werte[id].trim().replace(',', '.') }));
@@ -256,6 +259,7 @@ export function beispielserver(rolle, name) {
     'admin/stichwortSpeichern': (b) => { speichere('stichwoerter', b, { name: b.name, art_id: Number(b.artId) || null, prio: Number(b.prio) || null }); },
     'admin/sichtungsstufeSpeichern': (b) => { speichere('sichtungsstufen', b, { name: b.name, farbe: b.farbe, wartezeit: Number(b.wartezeit), reevaluation: Number(b.reevaluation) || null, beschreibung: b.beschreibung }); },
     'admin/wartezeitWarnungSpeichern': (b) => { s.raumeinstellung.wartezeit_warnung = Number(b.prozent); },
+    'admin/kompetenzenSpeichern': (b) => { Object.assign(s.raumeinstellung, { medikamente: Boolean(b.medikamente), zugaenge: Boolean(b.zugaenge) }); },
     'admin/zuordnungSpeichern': (b) => { const bereiche = b.rolle !== 'admin' ? [] : b.system ? ['system'] : Object.keys(ADMINBEREICHE).filter((x) => b[x]);
       speichere('zuordnungen', b, { rolle: b.rolle, gruppe_id: Number(b.gruppeId), gruppe_name: b.gruppeName, cevidb_rolle: b.cevidbRolle ?? '', bereiche }); },
     'admin/messstationSpeichern': (b) => { s.einstellung.messstation = b.kuerzel; },

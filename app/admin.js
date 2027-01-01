@@ -31,6 +31,7 @@ const MENUE = [
     ['raumstatus', 'Raumstatus', 'list-ordered', Raumstatus],
     ['auslastung', 'Auslastung', 'gauge', Auslastung],
     ['sichtung', 'Sichtung', 'clipboard-check', Sichtungsstufen],
+    ['kompetenzen', 'Kompetenzen', 'syringe', Kompetenzen],
     ['vitalwerte', 'Vitalwerte', 'activity', Vitalwerte],
     ['entlassungsgruende', 'Entlassungsgründe', 'log-out', Entlassungsgruende]]],
   ['system', [
@@ -288,6 +289,19 @@ function Auslastung({ d, tue }) {
     <form key={`${gelb}-${rot}`} className="stamm neu" onSubmit={(ev) => tue('auslastungSpeichern', felder(ev))}>
       {feld('gelb', gelb, 'Gelb ab')}{feld('rot', rot, 'Rot ab')}<button className="haupt">Speichern</button></form>
     <p><span className="auslastung gruen">Grün unter {gelb} %</span> <span className="auslastung gelb">Gelb ab {gelb} %</span> <span className="auslastung rot">Rot ab {rot} % und wenn kein Platz mehr frei ist</span></p>
+  </>;
+}
+
+function Kompetenzen({ d, tue }) {
+  const { medikamente, zugaenge } = d.raumeinstellung;
+  const schalter = (name, an, titel, text) => <div><label><input type="checkbox" name={name} defaultChecked={an} /> <b>{titel}</b></label><br /><small>{text}</small></div>;
+  return <>
+    <p>Was das Personal des Notfallzentrums in diesem Lager darf. Ausgeschaltetes lässt sich nicht mehr neu erfassen. Frühere Einträge bleiben in den Fällen und auf dem Übergabeprotokoll sichtbar.</p>
+    <form key={`${medikamente}-${zugaenge}`} className="kompetenzen" onSubmit={(ev) => tue('kompetenzenSpeichern', felder(ev))}>
+      {schalter('medikamente', medikamente, 'Medikamente geben', 'Ausgeschaltet fehlen der Eintrag «Medikament» und die Seite «Lagerapotheke». Ihr Inhalt bleibt gespeichert.')}
+      {schalter('zugaenge', zugaenge, 'Zugänge legen (i.v. und i.o.)', 'Ausgeschaltet fehlt der Eintrag «Infusion». Was schon läuft, lässt sich weiter bearbeiten und beenden.')}
+      <button className="haupt">Speichern</button></form>
+    <p><small>Sauerstoff ist davon nicht betroffen.</small></p>
   </>;
 }
 
