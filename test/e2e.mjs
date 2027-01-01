@@ -13,6 +13,7 @@ import { aktualisiere, lies } from '../lib/arzneimittel.js';
 import { feldzeit } from '../lib/zeit.js';
 import { liesMesswerte, liesStationen, messwerte, prognose, station, stationen } from '../lib/wetter.js';
 import { anzeige, meldeadresse, rufnummer, anrufstand, findeAnruf, kennungAus, melde } from '../lib/telefon.js';
+import { LISTEN, WERTE } from '../lib/einstellungen.js';
 import { beaufort, himmelsrichtung, windstufe } from '../lib/wind.js';
 
 process.env.SESSION_SECRET ??= 'nur-lokal'; // wie in docker-compose.yml
@@ -998,6 +999,48 @@ await waehleStation('NEU'); meteoschweiz.close(); // «Saemtliche Daten loeschen
 await verwalte('zuordnungSpeichern', gruppe);
 await verwalte('statusSpeichern', { nummer: 9, name: 'Eigener Status', farbe: '#123456', kategorie: 'bereit' });
 await verwalte('entlassungsgrundSpeichern', { name: 'Eigener Grund', icon: 'heart', aktiv: 'on' });
+// Einstellungen uebertragen
+const exportiere = async (cookie = admin) => { const r = await call('admin/einstellungen', { cookie }); if (r.status !== 200) return r.status; const { erstellt, ...d } = r.data; return d; };
+const pruefeDatei = async (datei, mehr = {}, cookie = admin) => { const r = await call('admin/einstellungenPruefen', { cookie, body: { datei, ...mehr } }); return r.status === 200 ? r.data : [r.status, r.data.fehler]; };
+const liesEin = async (datei, mehr = {}) => { const v = await pruefeDatei(datei, mehr); if (Array.isArray(v)) return v; const r = await call('admin/einstellungenEinlesen', { cookie: admin, body: { datei, ...mehr, kennung: v.kennung } }); return r.status === 200 ? 200 : [r.status, r.data.fehler]; };
+const teil = (v, k) => { const { neu, geaendert, fehlt, geloescht, bleibt, reihenfolge } = v.teile.find((t) => t.teil === k); return { ...(neu.length && { neu }), ...(geaendert.length && { geaendert: geaendert.map((g) => [g.name, ...g.was]) }), ...(fehlt.length && { fehlt }), ...(geloescht.length && { geloescht }), ...(bleibt.length && { bleibt }), ...(reihenfolge && { reihenfolge }) }; };
+const aenderungen = (v) => Object.fromEntries(v.teile.map((t) => [t.teil, teil(v, t.teil)]).filter(([, x]) => Object.keys(x).length));
+{ // Jede Spalte ist enthalten oder bewusst nicht: faellt auf, wenn eine Einstellung dazukommt
+  const c = new pg.Client('postgres://els_admin:stamm_dev@localhost:5432/els'); await c.connect();
+  const alle = [...LISTEN, ...WERTE], fehlt = [];
+  for (const tabelle of new Set(alle.map((t) => t.tabelle))) {
+    const kennt = new Set([...alle.filter((t) => t.tabelle === tabelle).flatMap((t) => t.felder.map((f) => f.spalte)), 'id', 'position', ...(['einsatz.einheit', 'medizin.raum'].includes(tabelle) ? ['status_id', 'geloescht'] : [])]);
+    const { rows } = await c.query('SELECT attname FROM pg_attribute WHERE attrelid=$1::regclass AND attnum > 0 AND NOT attisdropped', [tabelle]);
+    fehlt.push(...rows.map((r) => r.attname).filter((n) => !kennt.has(n)).map((n) => `${tabelle}.${n}`));
+  }
+  await c.end();
+  ok(fehlt, [], 'Der Export kennt jede Spalte der Einstellungen');
+}
+const umzug = await exportiere();
+ok([umzug.art, umzug.einheiten.length > 0, umzug.raeume.length > 0, 'lagerapotheke' in umzug, /rollen|telefon|schluessel":"[A-Za-z0-9_-]{20}|patient|geaendert_von|status_id/i.test(JSON.stringify({ ...umzug, einsatzmaske: [], stichwoerter: [], sichtung: [], logos: {} }))], ['els-einstellungen', true, true, false, false], 'Export enthält die Einstellungen, aber keine Rollen, Schlüssel und Patienten');
+ok([await exportiere(ez), await exportiere(await nurBereich('einsatzmittel', 'notfallzentrum')), (await pruefeDatei(umzug, {}, await nurBereich('einsatzmittel')))[0]], [403, 403, 403], 'Übertragen darf nur, wer «System» hat');
+ok(aenderungen(await pruefeDatei(umzug, { loeschen: true })), {}, 'Dieselbe Datei ändert nichts');
+{
+  const d = structuredClone(umzug), typ = d.einheitstypen[0].name, [s1, s2] = d.status, letzter = (await call('ez/journal?anzahl=1&admin=1', { cookie: ez })).data.eintraege.at(-1).id;
+  d.einheitstypen.push({ name: 'Importtyp', icon: 'truck' }); d.einheiten.push({ name: 'Import 1', typ: 'Importtyp' });
+  [s1.name, s2.name] = [s2.name, s1.name]; d.grenzwerte.auslastung_gelb = 55; d.raeume.reverse(); delete d.wind; delete d.raumtypen[0].icon;
+  const erwartet = { einheitstypen: { neu: ['Importtyp'] }, status: { geaendert: [[s2.name, `Name: ${s2.name} → ${s1.name}`], [s1.name, `Name: ${s1.name} → ${s2.name}`]] }, einheiten: { neu: ['Import 1'] }, raeume: { reihenfolge: true }, grenzwerte: { geaendert: [['Gelb ab', `${umzug.grenzwerte.auslastung_gelb} → 55`]] } };
+  const vorschau = await pruefeDatei(d);
+  ok([aenderungen(vorschau), vorschau.alle.some((t) => t.teil === 'wind'), await exportiere(), (await call('ez/journal?anzahl=1&admin=1', { cookie: ez })).data.eintraege.at(-1).id], [erwartet, false, umzug, letzter], 'Die Vorschau nennt alle Änderungen und ändert nichts');
+  ok([(await call('admin/einstellungenEinlesen', { cookie: admin, body: { datei: d, kennung: 'alt' } })).status, await exportiere()], [409, umzug], 'Ohne aktuelle Vorschau wird nichts eingelesen');
+  ok([await liesEin(d, { teile: ['grenzwerte'] }), (await exportiere()).grenzwerte.auslastung_gelb, (await exportiere()).einheiten.length, await journalText()], [200, 55, umzug.einheiten.length, 'Administration: Einstellungen aus Datei eingelesen: Auslastung, Wartezeit und Kompetenzen (1 geändert)'], 'Nur gewählte Teile werden übernommen');
+  ok([await liesEin(d), (await exportiere()).status.slice(0, 2).map((x) => x.name), (await exportiere()).raeume], [200, [s1.name, s2.name], d.raeume], 'Alles übernommen, auch getauschte Namen und die Reihenfolge');
+  const zurueck = await pruefeDatei(umzug, { loeschen: true });
+  ok([teil(zurueck, 'einheiten'), teil(zurueck, 'einheitstypen'), teil(await pruefeDatei(umzug), 'einheiten')], [{ geloescht: ['Import 1'] }, { geloescht: ['Importtyp'] }, { fehlt: ['Import 1'] }], 'Gelöscht wird nur auf Wunsch');
+  const ohneTypen = structuredClone(umzug); ohneTypen.einheitstypen = ohneTypen.einheitstypen.filter((t) => t.name !== typ);
+  const benutzt = umzug.einheiten.some((u) => u.typ === typ);
+  ok(teil(await pruefeDatei(ohneTypen, { loeschen: true, teile: ['einheitstypen'] }), 'einheitstypen'), { geloescht: benutzt ? [] : [typ], bleibt: [`Importtyp (wird noch verwendet)`] }.geloescht.length ? { geloescht: [typ], bleibt: ['Importtyp (wird noch verwendet)'] } : { bleibt: [typ, 'Importtyp'].sort((a, b) => a.localeCompare(b)).map((x) => `${x} (wird noch verwendet)`) }, 'Was noch verwendet wird, bleibt');
+  ok([await liesEin(umzug, { loeschen: true }), await exportiere()], [200, umzug], 'Mit Löschen entspricht das System wieder genau der Datei');
+  const kaputt = async (aendere) => { const x = structuredClone(umzug); aendere(x); const r = await pruefeDatei(x); return Array.isArray(r) ? r : ['durchgelassen', aenderungen(r)]; };
+  ok([await kaputt((x) => { x.art = 'x'; }), await kaputt((x) => { x.version = 2; }), await kaputt((x) => { x.raeume = {}; }), await kaputt((x) => { x.einheiten[0] = null; })].map(([s]) => s), [400, 400, 400, 400], 'Fremde und beschädigte Dateien abgelehnt');
+  ok([await kaputt((x) => { x.einheitstypen[0].icon = '../x'; }), await kaputt((x) => { x.raeume[0].typ = 'Fehlt'; }), await kaputt((x) => { x.raeume[0].plaetze = 500; }), await kaputt((x) => { x.raeume.push(x.raeume[0]); }), await kaputt((x) => { x.arten.forEach((a) => { a.aktiv = false; }); }), await kaputt((x) => { x.statusautomatik.status_abschluss = x.statusautomatik.status_disposition; }), await kaputt((x) => { x.logos.hell = 'data:text/html;base64,QQ=='; })],
+    [[400, `Einheitstypen «${typ}»: Ungültiger Wert bei «Icon»`], [409, 'Räume: «Fehlt» gibt es hier nicht. Bitte auch Raumtypen einlesen'], [400, 'Räume: Die Werte passen nicht zusammen oder sind ungültig'], [400, `Räume: «${umzug.raeume[0].name}» kommt in der Datei doppelt vor`], [409, 'Arten des Notfalls: Mindestens ein Eintrag muss sichtbar bleiben'], [409, 'Automatische Status der Einheiten: Die Kategorien der gewählten Status passen nicht'], [400, 'Das Logo muss SVG, PNG, JPEG oder WebP sein']], 'Ungültige Werte nennen den Teil, nichts davon wird übernommen');
+}
 ok((await loesche(await code('alles'))).status, 200, 'Sämtliche Daten gelöscht');
 leer = await lageEz();
 ok([leer.einsaetze.length, leer.einheiten.length, leer.journal.length, (await stamm()).raeume.length], [0, 0, 1, 0], 'Keine Einsätze, Einheiten und Räume mehr');
@@ -1006,6 +1049,9 @@ ok((await stamm()).zuordnungen.length, 1, 'Rollenzuordnung bleibt');
 ok([(await apotheke()).lager, (await apotheke()).verzeichnis.anzahl], [[], 5003], 'Lagerapotheke ist leer, das Verzeichnis von Swissmedic bleibt');
 ok((await call('nfz/patientNeu', { cookie: nfz, body: { uid: '04A1B2C3D4E5F6' } })).data, { unbekannt: true }, 'Personenliste ist gelöscht');
 
+ok([await liesEin(umzug, { loeschen: true }), await exportiere()], [200, umzug], 'Umzug in ein leeres System: danach ist der Export derselbe');
+ok([(await lageEz()).einheiten.every((u) => u.status_id), (await saal()).raeume.length], [true, umzug.raeume.length], 'Übertragene Einheiten und Räume sind sofort einsatzbereit');
+ok([(await loesche(await code('alles'))).status, await startwerte()], [200, frisch], 'Danach wieder leer');
 // Testdaten zur Demonstration. Das System ist jetzt leer
 const testdaten = (aktion, cookie) => call(`admin/testdaten${aktion}`, { cookie: cookie ?? admin, body: {} });
 const nurStatus = async (...antworten) => (await Promise.all(antworten)).map((x) => x.status);
