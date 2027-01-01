@@ -138,6 +138,9 @@ anfügbar, eine Korrektur ergibt einen neuen Eintrag.
 unter «Rollen» in der Administration, und für die Gruppen in `CEVIDB_GROUP_ADMIN` immer die ganze Administration. Wer mehrere
 Rollen hat, wählt eine und kann später wechseln; wer keine hat, kommt nicht hinein.
 
+Welche Cevi.DB gilt (Testinstanz oder `db.cevi.ch`), steht unter «Rollen und Cevi.DB». Jede Instanz braucht eine eigene
+OAuth-Applikation. Sperrt ein falscher Eintrag alle aus, gelten nach `DELETE FROM einsatz.cevidb` wieder die Werte des Servers.
+
 Die Administration lässt sich pro Gruppe auf Bereiche beschränken: Einsatzmittel, Einsatzführung und Notfallzentrum. «System»
 ist Vollzugriff, denn dort werden die Rollen vergeben.
 
@@ -254,9 +257,9 @@ Lokal stehen alle nötigen Werte in `docker-compose.yml`. Auf dem Server:
 | `MIGRATION_DATABASE_URL` | Eigentümer der Datenbank, nur für den Start |
 | `SESSION_SECRET` | Signiert die Sitzungs-Cookies |
 | `NOTRUF_API_TOKEN` | Token für `POST /api/v1/notrufe` |
-| `HITOBITO_BASE_URL`, `CEVI_DB_CLIENT_ID`, `CEVI_DB_CLIENT_SECRET` | OAuth-Applikation in der Cevi.DB |
+| `HITOBITO_BASE_URL`, `CEVI_DB_CLIENT_ID`, `CEVI_DB_CLIENT_SECRET` | Cevi.DB und ihre OAuth-Applikation. Unter «Rollen und Cevi.DB» lässt sich eine andere eintragen, sie geht vor |
 | `APP_URL` | Eigene Adresse, daraus folgt die Redirect-URI `<APP_URL>/api/auth/callback/cevi-db` |
-| `CEVIDB_GROUP_ADMIN` | Cevi.DB-Gruppen (mit Komma getrennt), die immer die Administration erhalten |
+| `CEVIDB_GROUP_ADMIN` | Cevi.DB-Gruppen (mit Komma getrennt), die immer die Administration erhalten. Gilt nur für die Cevi.DB aus `HITOBITO_BASE_URL` |
 | `TESTDATEN` | `1` lädt bei einer leeren Datenbank die erfundenen Testdaten |
 | `ARZNEIMITTEL_ABGLEICH` | `0` schaltet das Laden des Arzneimittelverzeichnisses aus, sonst weglassen |
 | `WIND_ABGLEICH` | `0` schaltet das Laden der Windwerte aus, sonst weglassen |

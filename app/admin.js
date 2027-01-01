@@ -425,16 +425,34 @@ function Entlassungsgruende({ d, tue }) {
   </>;
 }
 
+function Cevidb({ c, tue }) {
+  const speichern = (ev) => { const b = felder(ev);
+    if (c.aktiv && b.adresse.trim().replace(/\/$/, '') !== c.adresse && !confirm('Andere Cevi.DB verwenden? Die Gruppen-IDs unten gelten dann für die neue Cevi.DB und können dort anderen Gruppen gehören. Bleib angemeldet, bis das Login in einem privaten Fenster klappt.')) return;
+    tue('cevidbSpeichern', b, 'Gespeichert. Bitte mit «prüfen» kontrollieren, ob die Gruppen stimmen.'); };
+  return <div className="block cevidb"><h3>Verwendete Cevi.DB</h3>
+    <form key={JSON.stringify(c)} onSubmit={speichern} autoComplete="off">
+      <label>Adresse<input name="adresse" defaultValue={c.adresse} placeholder={c.server || 'https://db.cevi.ch'} /></label>
+      <details><summary>Zugangsdaten für das Login</summary>
+        <p>Jede Cevi.DB hat eigene Zugangsdaten. Man erhält sie dort mit einer OAuth-Applikation{c.rueckruf && <> und dieser Redirect-URI: <code>{c.rueckruf}</code></>}.</p>
+        <label>Client-ID<input name="clientId" defaultValue={c.clientId} autoComplete="off" /></label>
+        <label>Client Secret<input name="clientSecret" type="password" placeholder={c.aktiv ? 'unverändert' : ''} autoComplete="new-password" /></label></details>
+      <button className="haupt">Prüfen und speichern</button></form>
+    <p><small>{c.aktiv ? 'Das Login läuft über diese Adresse.' : 'Das Login ist hier nicht eingerichtet, die Adresse gilt nur für die Links.'} {c.server && (c.eigene ? `Leer lassen, um wieder ${c.server} vom Server zu übernehmen.` : 'Der Wert ist auf dem Server hinterlegt.')}</small></p>
+  </div>;
+}
+
 function Rollen({ d, tue }) {
+  const { adresse } = d.cevidb;
   return <>
-    <div className="hinweis">Eine Änderung gilt ab der nächsten Anmeldung. Wer bereits angemeldet ist, behält Rolle und Bereiche bis zum Abmelden, höchstens 12 Stunden.
-      Die Gruppen in <code>CEVIDB_GROUP_ADMIN</code> auf dem Server erhalten immer die ganze Administration, auch ohne Eintrag hier.</div>
-    <p>Wer in der Cevi.DB einer dieser Gruppen angehört, erhält die Rolle im Einsatzleitsystem. Die Gruppen-ID steht in der Adresse der Gruppe, zum Beispiel db.cevi.ch/groups/<b>1234</b>.
+    <Cevidb c={d.cevidb} tue={tue} />
+    <div className="hinweis">Eine Änderung gilt ab der nächsten Anmeldung. Wer bereits angemeldet ist, behält Rolle und Bereiche bis zum Abmelden, höchstens 12 Stunden.{' '}
+      {d.cevidb.server && adresse !== d.cevidb.server ? <>Die Gruppen in <code>CEVIDB_GROUP_ADMIN</code> gelten nur für {d.cevidb.server}, hier zählen allein die Einträge unten.</> : <>Die Gruppen in <code>CEVIDB_GROUP_ADMIN</code> auf dem Server erhalten immer die ganze Administration, auch ohne Eintrag hier.</>}</div>
+    <p>Wer in der Cevi.DB einer dieser Gruppen angehört, erhält die Rolle im Einsatzleitsystem. Die Gruppen-ID steht in der Adresse der Gruppe, zum Beispiel {new URL(adresse).host}/groups/<b>1234</b>.
       Mit einer Cevi.DB-Rolle (z.B. «Mitglied») gilt die Zuordnung nur für Personen mit genau dieser Rolle in der Gruppe, sonst für alle.</p>
     {Object.entries(ROLLEN).map(([rolle, name]) => <div key={rolle} className={`block rolle-${rolle}`}><h3>{name}</h3>
       {rolle === 'admin' && <p>Die Häkchen bestimmen, welche Bereiche der Administration die Gruppe sieht und ändern darf. «System» ist Vollzugriff, denn dort werden die Rollen vergeben und Daten gelöscht. Gehört jemand zu mehreren Gruppen, gelten alle Bereiche zusammen.</p>}
       {d.zuordnungen.filter((z) => z.rolle === rolle).map((z) => <Zeile key={stand(z)} tue={tue} ziel="zuordnung" eintrag={z} name={z.gruppe_name} zusatz={{ rolle }}>
-        <ZuordnungFelder z={z} /><a href={`https://db.cevi.ch/groups/${z.gruppe_id}`} target="_blank" rel="noreferrer">prüfen</a>{rolle === 'admin' && <Bereichswahl start={z.bereiche} />}</Zeile>)}
+        <ZuordnungFelder z={z} /><a href={`${adresse}/groups/${z.gruppe_id}`} target="_blank" rel="noreferrer">prüfen</a>{rolle === 'admin' && <Bereichswahl start={z.bereiche} />}</Zeile>)}
       <Zeile tue={tue} ziel="zuordnung" zusatz={{ rolle }}><ZuordnungFelder z={{}} />{rolle === 'admin' && <Bereichswahl />}</Zeile>
     </div>)}
   </>;

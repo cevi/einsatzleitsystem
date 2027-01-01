@@ -4,7 +4,7 @@ import { liesBand } from '../lib/band.js';
 import { nummer, passt, vonFrueher } from '../lib/adressen.js';
 import { ZUGEORDNET, aktionen, bereichVon } from '../lib/admin.js';
 import { createSession, signieren } from '../lib/auth.js';
-import { bereicheAus, gescheitert, rollenAus, ziel } from '../lib/oauth.js';
+import { adminGruppenVon, bereicheAus, gescheitert, rollenAus, ziel } from '../lib/oauth.js';
 import { nachLV95, plane } from '../lib/wmts.js';
 import pg from 'pg';
 import http from 'node:http';
@@ -936,6 +936,38 @@ await waehleStation('ULR'); await station(); await stationen(wetterquelle); weht
 ok([mitNeu.sort(), (await waehlbar()).map((s) => s.kuerzel).sort(), weht.verlauf.map((w) => w.boe), weht.prognose, ulrichen.prognose.length, await sicher(prognose({ punkt: null }, wetterquelle))], [['DAV', 'NEU', 'ULR'], ['NEU', 'ULR'], ulrichen.verlauf.map((w) => w.boe), [], 12, 'Fehler: Für diese Station gibt es keine Prognose'], 'Die gewählte Station bleibt in der Liste, frühere Messwerte bleiben erhalten');
 await waehleStation('NEU'); meteoschweiz.close(); // «Saemtliche Daten loeschen» setzt sie zurueck
 
+{ // Instanz der Cevi.DB, mit einer nachgebauten
+  const anfragen = [], nachbau = http.createServer((req, res) => { let text = '';
+    req.on('data', (x) => { text += x; }).on('end', () => {
+      const b = new URLSearchParams(text), antworte = (status, x) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(x));
+      anfragen.push([req.url, b.get('client_id'), b.get('client_secret')]);
+      if (req.url === '/oauth/profile') return antworte(200, { id: 1, first_name: 'Test', last_name: 'Person', roles: [{ group_id: 4711, role_name: 'Mitglied' }] });
+      if (b.get('client_id') !== 'els' || b.get('client_secret') !== 'geheim') return antworte(401, { error: 'invalid_client' });
+      return b.get('code') === 'echt' ? antworte(200, { access_token: 't' }) : antworte(400, { error: 'invalid_grant' });
+    }); });
+  await new Promise((r) => { nachbau.listen(0, r); });
+  const port = nachbau.address().port, adresse = `http://db:${port}`, zugang = { adresse: `${adresse}/groups/5`, clientId: 'els', clientSecret: 'geheim' };
+  const stelle = async (b, cookie = admin) => { const r = await call('admin/cevidbSpeichern', { cookie, body: b }); return r.status === 200 ? 200 : [r.status, r.data.fehler]; }, stand = async () => (await stamm()).cevidb;
+  const anfang = { adresse: 'https://db.cevi.ch', clientId: '', eigene: false, server: '', aktiv: false, rueckruf: 'http://localhost:3000/api/auth/callback/cevi-db' };
+  ok([await stand(), await stelle({ adresse: 'cevi.puzzle.ch/de/groups/1' }), await stand(), await journalText()], [anfang, 200, { ...anfang, adresse: 'https://cevi.puzzle.ch', eigene: true }, 'Administration: Cevi.DB ist https://cevi.puzzle.ch'], 'Adresse der Cevi.DB eingetragen, das Login ist noch nicht eingerichtet');
+  ok([await stelle({ adresse: 'ftp://x.ch' }), await stelle({ adresse: 'https://a:b@x.ch' }), await stelle({ adresse, clientId: 'els' }), await stelle(zugang, await nurBereich('einsatzmittel', 'einsatzfuehrung', 'notfallzentrum'))].map(([s]) => s), [400, 400, 400, 403], 'Ungültige Adresse, fehlendes Secret und fremder Bereich abgelehnt');
+  ok([await stelle({ ...zugang, clientSecret: 'falsch' }), await stelle({ ...zugang, adresse: 'http://db:1' }), (await stand()).adresse],
+    [[409, 'Diese Cevi.DB kennt die Client-ID oder das Client Secret nicht. Es wurde nichts geändert'], [409, 'Unter http://db:1 antwortet keine Cevi.DB. Es wurde nichts geändert'], 'https://cevi.puzzle.ch'], 'Falsche Zugangsdaten und fremde Server werden nicht gespeichert');
+  ok([(await stelle(zugang))[0], (await stand()).aktiv], [409, false], 'Wechsel erst, wenn eine Gruppe die Administration mit «System» hat');
+  await verwalte('zuordnungSpeichern', { ...admingruppe, gruppeId: 4711, system: 'on' }); await verwalte('zuordnungSpeichern', { ...gruppe, rolle: 'nfz', gruppeId: 4711 });
+  ok([await stelle(zugang), await stand(), JSON.stringify(await stamm()).includes('geheim')], [200, { ...anfang, adresse, clientId: 'els', eigene: true, aktiv: true }, false], 'Mit gültigen Zugangsdaten gespeichert, das Secret verlässt den Server nicht');
+  const hin = await fetch(`${BASE}/api/auth/signin/cevi-db?zurueck=/behandlung`, { redirect: 'manual' }), ort = new URL(hin.headers.get('location'));
+  const zurueck = await fetch(`${BASE}/api/auth/callback/cevi-db?code=echt&state=${ort.searchParams.get('state')}`, { redirect: 'manual', headers: { cookie: hin.headers.getSetCookie()[0].split(';')[0] } });
+  const wahl = zurueck.headers.getSetCookie().find((c) => c.startsWith('els_wahl=')).split(';')[0];
+  ok([ort.origin, ort.searchParams.get('client_id'), (await call('me', { cookie: wahl })).data], [adresse, 'els', { devLogin: true, cevidb: true, wahl: { name: 'Test Person', rollen: ['nfz', 'admin'] } }], 'Das Login läuft über die eingetragene Cevi.DB');
+  const vorher = anfragen.length;
+  ok([(await stelle({ adresse: `http://localhost:${port}`, clientId: 'els' }))[0], anfragen.length - vorher, await stelle({ adresse, clientId: 'els', clientSecret: '' }), anfragen.at(-1)], [400, 0, 200, ['/oauth/token', 'els', 'geheim']], 'Das Secret geht nie an eine andere Adresse, bei derselben bleibt es');
+  ok([await stelle({ adresse: '' }), (await stand()).adresse], [[409, 'Auf dem Server ist keine Cevi.DB eingerichtet, das Login ginge verloren'], adresse], 'Zurück zum Server nur, wenn dort eine Cevi.DB eingerichtet ist');
+  process.env.CEVIDB_GROUP_ADMIN = '9'; process.env.HITOBITO_BASE_URL = 'https://cevi.puzzle.ch/';
+  ok([adminGruppenVon('https://cevi.puzzle.ch'), adminGruppenVon('https://db.cevi.ch')], [[9], []], 'CEVIDB_GROUP_ADMIN gilt nur für die Cevi.DB des Servers');
+  for (const z of (await stamm()).zuordnungen) await verwalte('zuordnungLoeschen', { id: z.id });
+  nachbau.close();
+}
 { // Kompetenzen: Medikamente und Zugaenge
   const schalte = async (...an) => [await verwalte('kompetenzenSpeichern', Object.fromEntries(an.map((k) => [k, 'on']))), (await saal()).kompetenzen];
   const pid = (await call('nfz/patientNeu', { cookie: nfz, body: { ohneBand: true, name: 'Kompetenz' } })).data.id, akte = async () => (await call(`nfz/akte/${pid}`, { cookie: nfz })).data;
