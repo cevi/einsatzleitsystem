@@ -16,7 +16,7 @@ import START from './stammdaten.json' with { type: 'json' };
  */
 export function beispielserver(rolle, name) {
   const s = structuredClone(START);
-  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], anrufe: [], telefone: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], sauerstoff: [], infusion: [], dateien: [], bilder: {}, zuordnungen: [], eigeneLogos: [], lager: [],
+  Object.assign(s, { einheiten: [], raeume: [], einsaetze: [], notrufe: [], anrufe: [], telefone: [], journal: [], anmeldungen: [], patienten: [], besuche: [], protokoll: [], sauerstoff: [], infusion: [], dateien: [], bilder: {}, zuordnungen: [], cevidb: { adresse: 'https://db.cevi.ch', clientId: 'beispiel', eigene: false, server: 'https://db.cevi.ch', aktiv: true, rueckruf: 'https://els.example/api/auth/callback/cevi-db' }, eigeneLogos: [], lager: [],
     personen: [{ uid: '04A1B2C3D4E5F6', name: 'Anna Muster', geburtsdatum: '2012-04-03T00:00:00.000Z', hof: 'Testhof Nord' }, { uid: '04112233445566', name: 'Beat Beispiel', geburtsdatum: '2004-11-20T00:00:00.000Z', hof: 'Testhof Süd' }] });
   for (const [n, typ] of [['Sani 1', 1], ['Sani 2', 1], ['Security 1', 2], ['Security 2', 2], ['Feuerwehr 1', 3]]) s.einheiten.push({ id: s.einheiten.length + 1, name: n, typ_id: typ, status_id: s.einstellung.status_abschluss, einsatz_id: null });
   let vor = 0; // Minuten in der Vergangenheit, nur waehrend die Ausgangslage entsteht

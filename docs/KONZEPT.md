@@ -159,6 +159,12 @@ Login per OAuth (mit PKCE) gegen `/oauth/authorize` und `/oauth/token`, danach l
 - Der Server prüft jede Aktion und liefert nur die Daten der eigenen Bereiche. Die Zuordnung der Aktionen steht in `lib/admin.js` (`BEREICH`), was dort fehlt, verlangt Vollzugriff. In der Datenbank teilen sich alle Bereiche den Benutzer `els_admin`.
 - Die Bereiche stehen in der Anmeldung und gelten bis zum Abmelden, höchstens 12 Stunden. Die Gruppen in `CEVIDB_GROUP_ADMIN` haben immer Vollzugriff.
 
+**Instanz der Cevi.DB:** In der Administration einstellbar (`einsatz.cevidb`), ohne Eintrag gelten die Werte des Servers. Login und Links richten sich danach.
+- Jede Instanz hat eine eigene OAuth-Applikation, darum gehören Adresse, Client-ID und Client Secret zusammen. Vor dem Speichern fragt das System die Cevi.DB, ob sie die Zugangsdaten kennt. Ob dort auch die Redirect-URI stimmt, zeigt erst ein Login.
+- Das Secret liegt in der Datenbank, nur `els_admin` kann es lesen. Es geht nie an den Browser und nie an eine andere Adresse. Sicherungen der Datenbank enthalten es.
+- Gruppen-IDs gelten je Instanz. Beim Wechsel bleiben die Zuordnungen und müssen geprüft werden. `CEVIDB_GROUP_ADMIN` gilt nur für die Instanz des Servers, darum braucht eine andere zuerst eine Zuordnung mit «System».
+- Wer angemeldet ist, bleibt es beim Wechsel, höchstens 12 Stunden. So lässt sich ein Fehler korrigieren.
+
 Die OAuth-Applikation «Einsatzleitsystem conveniat27» steht auf der Testinstanz `cevi.puzzle.ch` (Redirect-URI `https://zentrale.conveniat27.ch/api/auth/callback/cevi-db`). Ohne Internet funktioniert dieser Login nicht, für den Server vor Ort braucht es eine Rückfallebene.
 
 ## Abläufe
@@ -207,7 +213,7 @@ Eine einzige führende Datenbank vermeidet Abgleichkonflikte. Ohne Internet komm
 Login und Karten müssen dann ebenfalls lokal funktionieren. Papierformulare bleiben als Rückfallebene.
 
 ## Vor dem Einsatz mit echten Daten
-- OAuth-Applikation auf `db.cevi.ch` statt der Testinstanz
+- OAuth-Applikation auf `db.cevi.ch` anlegen, dann in der Administration umstellen
 - Datenschutz klären (Gesundheitsdaten sind besonders schützenswert): Verantwortliche Stelle, Aufbewahrung, Löschung, Einwilligung
 - Regeln für Fotos: wer fotografiert, Einwilligung (bei Minderjährigen der Erziehungsberechtigten), nur Dienstgeräte ohne Cloud-Sicherung, Löschfrist
 - Verschlüsselung der Datenträger und Backups, Wiederherstellung üben

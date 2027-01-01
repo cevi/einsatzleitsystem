@@ -41,6 +41,7 @@ form, .zeile { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-it
 .stamm { border-bottom: 1px solid var(--linie); padding-bottom: 6px; } .stamm.neu { border: 0; padding-top: 6px; }
 .stamm input[name=name] { flex: 1; min-width: 130px; } .stamm input[type=number] { width: 60px; }
 .stamm input[type=color] { width: 40px; height: 34px; padding: 3px; }
+.cevidb form { flex-direction: column; align-items: stretch; max-width: 620px; gap: 10px; } .cevidb label { display: grid; gap: 4px; margin-top: 8px; } .cevidb button { align-self: flex-start; } .cevidb code { overflow-wrap: anywhere; }
 form.kompetenzen { flex-direction: column; align-items: flex-start; gap: 14px; }
 button:disabled { opacity: .5; cursor: default; }
 .iconwahl { flex-basis: 100%; background: var(--grund); border-radius: 6px; padding: 8px; } .iconwahl input { width: 100%; }

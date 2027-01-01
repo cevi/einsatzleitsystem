@@ -49,13 +49,15 @@ async function handle(req, ctx) {
       const s = session(req);
       if (s) return Response.json({ name: s.name, rolle: s.rolle, rollen: s.rollen, bis: s.bis });
       const wahl = pruefen('rollenwahl', req.cookies.get('els_wahl')?.value);
-      return Response.json({ devLogin: devLogin(), cevidb: oauth.oauthAktiv(), ...(wahl && { wahl: { name: wahl.name, rollen: wahl.rollen } }) });
+      return Response.json({ devLogin: devLogin(), cevidb: oauth.aktiv(await oauth.instanz()), ...(wahl && { wahl: { name: wahl.name, rollen: wahl.rollen } }) });
     }
 
     // Cevi.DB: hin zur Anmeldung, zurueck mit Code, bei mehreren Rollen noch die Wahl
-    if (bereich === 'auth' && !post && id === 'cevi-db' && oauth.oauthAktiv()) {
+    if (bereich === 'auth' && !post && id === 'cevi-db') {
+      const cevidb = await oauth.instanz();
+      if (!oauth.aktiv(cevidb)) throw new Fehler(404, 'Nicht verfügbar');
       if (name === 'signin') {
-        const { url, merken } = oauth.anmeldung(req.nextUrl.searchParams.get('zurueck'));
+        const { url, merken } = oauth.anmeldung(cevidb, req.nextUrl.searchParams.get('zurueck'));
         return weiter(url, cookie(req, 'els_oauth', signieren('oauth', merken, 600), { sekunden: 600, lax: true }));
       }
       if (name === 'callback') {
@@ -63,7 +65,7 @@ async function handle(req, ctx) {
         const m = pruefen('oauth', req.cookies.get('els_oauth')?.value);
         const fertig = cookie(req, 'els_oauth', '', { sekunden: 0, lax: true });
         if (!m || !p.get('code') || !same(p.get('state') ?? '', m.state)) return weiter(oauth.gescheitert(m?.zurueck, 'abgebrochen'), fertig);
-        const person = await oauth.profil(p.get('code'), m.verifier).then(oauth.person).catch((e) => console.error('Cevi.DB-Login', e.message));
+        const person = await oauth.profil(cevidb, p.get('code'), m.verifier).then((x) => oauth.person(cevidb, x)).catch((e) => console.error('Cevi.DB-Login', e.message));
         if (!person) return weiter(oauth.gescheitert(m.zurueck, 'fehler'), fertig);
         if (!person.rollen.length) return weiter(oauth.gescheitert(m.zurueck, 'keine-rolle'), fertig);
         if (person.rollen.length === 1) return weiter(m.zurueck, fertig, anmelden(req, { ...person, rolle: person.rollen[0] }));
